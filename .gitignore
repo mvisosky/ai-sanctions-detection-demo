@@ -1,0 +1,28 @@
+# Maven / Java
+target/
+*.class
+*.jar
+*.war
+*.ear
+*.log
+hs_err_pid*
+
+# Node / Vue
+sanctions-ui/node_modules/
+sanctions-ui/dist/
+sanctions-ui/.vite/
+npm-debug.log*
+
+# Local scratch / RocksDB / MMDB binaries
+.rocksdb/
+data/
+*.mmdb
+.env
+.env.local
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db

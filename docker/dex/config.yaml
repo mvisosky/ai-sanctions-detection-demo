@@ -1,0 +1,28 @@
+issuer: http://localhost:5556/dex
+storage:
+  type: memory
+web:
+  http: 0.0.0.0:5556
+enablePasswordDB: true
+staticClients:
+  - id: sanctions-platform-admin
+    redirectURIs:
+      - 'http://localhost:8080/login/oauth2/code/platform-admin'
+      - 'http://localhost:5173/login/oauth2/code/platform-admin'
+    name: 'Sanctions Platform Admin Console'
+    secret: 'dev-platform-admin-secret'
+  - id: acme-corp-oidc
+    redirectURIs:
+      - 'http://localhost:8080/login/oauth2/code/acme-corp'
+      - 'http://localhost:5173/login/oauth2/code/acme-corp'
+    name: 'Acme Global Trade Corp'
+    secret: 'dev-acme-corp-secret'
+staticPasswords:
+  - email: "admin@sanctions-platform.local"
+    hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
+    username: "platform-admin"
+    userID: "08a8684b-db88-4b73-90a9-3cd1661f5466"
+  - email: "officer@acmecorp.example"
+    hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
+    username: "acme-officer"
+    userID: "19b9795c-ec99-4c84-81b0-4de2772a6577"

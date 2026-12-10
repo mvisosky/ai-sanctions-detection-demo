@@ -1,0 +1,62 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: sanctions-postgres
+    environment:
+      POSTGRES_DB: sanctions_db
+      POSTGRES_USER: sanctions_admin
+      POSTGRES_PASSWORD: sanctions_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sanctions_admin -d sanctions_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  opensearch:
+    build:
+      context: ./docker/opensearch
+    container_name: sanctions-opensearch
+    environment:
+      - discovery.type=single-node
+      - DISABLE_SECURITY_PLUGIN=true
+      - OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m
+    ports:
+      - "9200:9200"
+    volumes:
+      - opensearch_data:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+
+  dex:
+    image: ghcr.io/dexidp/dex:v2.41.1
+    container_name: sanctions-dex-oidc
+    command: ["dex", "serve", "/etc/dex/config.yaml"]
+    ports:
+      - "5556:5556"
+    volumes:
+      - ./docker/dex/config.yaml:/etc/dex/config.yaml:ro
+
+  devcontainer:
+    build:
+      context: ./.devcontainer
+    image: sanctions-java25-devcontainer:latest
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+      - maven_repo:/root/.m2
+    environment:
+      - JAVA_HOME=/opt/java/openjdk
+      - MAVEN_OPTS=-Xmx2g
+    command: ["sleep", "infinity"]
+
+volumes:
+  postgres_data:
+  opensearch_data:
+  maven_repo:

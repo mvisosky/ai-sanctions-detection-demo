@@ -1,0 +1,26 @@
+{
+  "name": "Sanctions Screening SaaS (Java 25 + Maven + Vue 3)",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": "."
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {}
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "vscjava.vscode-java-pack",
+        "vmware.vscode-boot-dev-pack",
+        "Vue.volar",
+        "dbaeumer.vscode-eslint"
+      ]
+    }
+  },
+  "containerEnv": {
+    "JAVA_HOME": "/opt/java/openjdk",
+    "MAVEN_OPTS": "-Xmx2g"
+  },
+  "forwardPorts": [8080, 5173, 5432, 9200, 5556],
+  "postCreateCommand": "java -version && mvn -version && node -v"
+}

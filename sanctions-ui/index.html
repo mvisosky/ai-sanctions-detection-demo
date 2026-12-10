@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SanctionsGuard — AI Trade Sanctions Compliance</title>
+    <!-- Shopify App Bridge v4 configuration hook (active when embedded inside Shopify Admin) -->
+    <meta name="shopify-api-key" content="%VITE_SHOPIFY_API_KEY%" />
+    <script>
+      (function () {
+        var params = new URLSearchParams(window.location.search);
+        if (params.has('host') || params.has('embedded')) {
+          var s = document.createElement('script');
+          s.src = 'https://cdn.shopify.com/shopifycloud/app-bridge.js';
+          s.async = false;
+          document.head.appendChild(s);
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

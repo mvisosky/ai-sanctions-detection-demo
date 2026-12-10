@@ -1,6 +1,7 @@
 package com.sanctions.domain.screening;
 
 import com.sanctions.domain.billing.ConnectorType;
+import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
@@ -26,7 +27,7 @@ public record ScreeningRequest(
         BigDecimal orderValueUsd,
         String orderNote,
         List<String> lineItemTitles
-) {
+) implements Serializable {
     public ScreeningRequest {
         idNumbers = idNumbers == null ? List.of() : List.copyOf(idNumbers);
         lineItemTitles = lineItemTitles == null ? List.of() : List.copyOf(lineItemTitles);

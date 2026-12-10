@@ -1,0 +1,14 @@
+spring:
+  application:
+    name: sanctions-etl-job
+  main:
+    web-application-type: none
+
+sanctions:
+  opensearch:
+    uri: ${OPENSEARCH_URI:http://localhost:9200}
+    username: ${OPENSEARCH_USERNAME:}
+    password: ${OPENSEARCH_PASSWORD:}
+  etl:
+    shards: ${SANCTIONS_ETL_SHARDS:1}
+    replicas: ${SANCTIONS_ETL_REPLICAS:0}

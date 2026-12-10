@@ -1,5 +1,6 @@
 package com.sanctions.domain.screening;
 
+import java.io.Serializable;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -17,7 +18,7 @@ public record ScreeningResult(
         long stage1LatencyMs,
         long stage2LatencyMs,
         Instant screenedAt
-) {
+) implements Serializable {
     public ScreeningResult {
         candidates = candidates == null ? List.of() : List.copyOf(candidates);
     }

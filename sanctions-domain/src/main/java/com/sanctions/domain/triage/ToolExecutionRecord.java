@@ -1,5 +1,7 @@
 package com.sanctions.domain.triage;
 
+import java.io.Serializable;
+
 public record ToolExecutionRecord(
         String toolCallId,
         String toolName,
@@ -7,4 +9,4 @@ public record ToolExecutionRecord(
         long durationMs,
         String payloadJson,
         String errorMessage
-) {}
+) implements Serializable {}

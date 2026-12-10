@@ -1,6 +1,7 @@
 package com.sanctions.domain.triage;
 
 import com.sanctions.domain.compliance.MerchantPolicyConfig;
+import java.io.Serializable;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -22,7 +23,7 @@ public record TriageRunRecord(
         TriageState targetState,
         List<PolicyRuleId> triggeredRuleIds,
         Instant createdAt
-) {
+) implements Serializable {
     public TriageRunRecord {
         toolLedger = toolLedger == null ? List.of() : List.copyOf(toolLedger);
         citationVerificationErrors = citationVerificationErrors == null ? List.of() : List.copyOf(citationVerificationErrors);

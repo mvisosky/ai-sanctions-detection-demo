@@ -1,6 +1,7 @@
 package com.sanctions.domain.screening;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import java.io.Serializable;
 import java.util.List;
 
 /**
@@ -21,7 +22,7 @@ public record SanctionedEntityDocument(
         @JsonProperty("birth_years") List<Integer> birthYears,
         @JsonProperty("id_numbers") List<String> idNumbers,
         @JsonProperty("sanction_programs") List<String> sanctionPrograms
-) {
+) implements Serializable {
     public SanctionedEntityDocument {
         strongNames = strongNames == null ? List.of() : List.copyOf(strongNames);
         weakAliases = weakAliases == null ? List.of() : List.copyOf(weakAliases);

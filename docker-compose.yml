@@ -51,6 +51,7 @@ services:
     volumes:
       - .:/workspace
       - maven_repo:/root/.m2
+      - /var/run/docker.sock:/var/run/docker.sock
     environment:
       - JAVA_HOME=/opt/java/openjdk
       - MAVEN_OPTS=-Xmx2g

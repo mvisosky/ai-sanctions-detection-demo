@@ -1,5 +1,6 @@
 package com.sanctions.domain.compliance;
 
+import java.io.Serializable;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -13,7 +14,7 @@ public record WhitelistEntry(
         Instant createdAt,
         Instant invalidatedAt,
         String invalidationReason
-) {
+) implements Serializable {
     public boolean isValid() {
         return invalidatedAt == null;
     }

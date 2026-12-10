@@ -1,5 +1,6 @@
 package com.sanctions.domain.compliance;
 
+import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.UUID;
 
@@ -13,7 +14,7 @@ public record MerchantPolicyConfig(
         BigDecimal mandatoryEscalationOrderValueUsd,
         BigDecimal autoClearMaxOrderValueUsd,
         boolean pepScreeningEnabled
-) {
+) implements Serializable {
     public static MerchantPolicyConfig safeDefaults(UUID merchantId) {
         return new MerchantPolicyConfig(
                 merchantId,

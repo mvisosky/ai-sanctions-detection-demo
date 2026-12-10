@@ -1,0 +1,14 @@
+{
+  "name": "sanctions",
+  "title": "OpenSanctions Consolidated Sanctions",
+  "version": "20261210120000-abcdef",
+  "last_export": "2026-12-10T12:00:00Z",
+  "entity_count": 5,
+  "resources": [
+    {
+      "name": "entities.ftm.json",
+      "checksum": "a1b2c3d4e5f67890",
+      "size": 4096
+    }
+  ]
+}

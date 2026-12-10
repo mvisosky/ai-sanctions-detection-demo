@@ -1,5 +1,6 @@
 package com.sanctions.domain.screening;
 
+import java.io.Serializable;
 import java.util.List;
 
 public record CandidateMatch(
@@ -13,7 +14,7 @@ public record CandidateMatch(
         boolean corroboratedWeakAlias,
         String matchedAlias,
         List<ScoreAdjustment> adjustments
-) {
+) implements Serializable {
     public CandidateMatch {
         adjustments = adjustments == null ? List.of() : List.copyOf(adjustments);
     }

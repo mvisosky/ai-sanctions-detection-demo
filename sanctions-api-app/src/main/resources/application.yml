@@ -1,0 +1,75 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: sanctions-api-app
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/sanctions_db}
+    username: ${SPRING_DATASOURCE_USERNAME:sanctions_admin}
+    password: ${SPRING_DATASOURCE_PASSWORD:sanctions_dev_password}
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 4
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      max-request-size: 25MB
+
+sanctions:
+  app:
+    public-base-url: ${APP_PUBLIC_BASE_URL:http://localhost:8080}
+    ui-base-url: ${APP_UI_BASE_URL:http://localhost:5173}
+  opensearch:
+    url: ${OPENSEARCH_URL:http://localhost:9200}
+    live-alias: sanctions_entities_live
+  gemini:
+    api-key: ${GEMINI_API_KEY:}
+    model-name: ${GEMINI_MODEL_NAME:gemini-2.5-pro}
+    temperature: 0.0
+  kms:
+    provider: local-dev
+    key-version: local-v1
+    master-key-base64: ${LOCAL_KMS_MASTER_KEY_B64:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+  geoip:
+    mmdb-path: ${GEOIP_MMDB_PATH:./data/GeoLite2-City.mmdb}
+  shopify:
+    api-key: ${SHOPIFY_API_KEY:dev-shopify-api-key}
+    api-secret: ${SHOPIFY_API_SECRET:dev-shopify-api-secret}
+    api-version: ${SHOPIFY_API_VERSION:2025-01}
+    webhook-path-prefix: /webhooks/shopify/
+  oidc:
+    dex:
+      issuer-uri: ${DEX_ISSUER_URI:http://localhost:5556/dex}
+      platform-client-id: ${DEX_PLATFORM_CLIENT_ID:sanctions-platform-admin}
+      platform-client-secret: ${DEX_PLATFORM_CLIENT_SECRET:dev-platform-admin-secret}
+    social:
+      google-client-id: ${GOOGLE_OIDC_CLIENT_ID:}
+      google-client-secret: ${GOOGLE_OIDC_CLIENT_SECRET:}
+      microsoft-client-id: ${MICROSOFT_OIDC_CLIENT_ID:}
+      microsoft-client-secret: ${MICROSOFT_OIDC_CLIENT_SECRET:}
+  outbox:
+    poll-enabled: ${OUTBOX_POLL_ENABLED:true}
+    poll-interval-ms: ${OUTBOX_POLL_INTERVAL_MS:2000}
+    batch-size: ${OUTBOX_BATCH_SIZE:20}
+    worker-id: ${HOSTNAME:sanctions-api-worker-1}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when_authorized
+
+logging:
+  level:
+    com.sanctions: INFO

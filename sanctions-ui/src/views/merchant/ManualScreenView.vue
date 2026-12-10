@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { ref } from 'vue';
+import { useRouter } from 'vue-router';
 import { ScanSearch, UploadCloud, Ship, FileText, ShieldAlert, CheckCircle2 } from 'lucide-vue-next';
 import { apiClient } from '@/api/client';
 import type { DocumentScreeningResult, ManualScreeningResult } from '@/types/compliance';
 import StatusPill from '@/components/StatusPill.vue';
+
+const router = useRouter();
 
 const partyName = ref('');
 const entityType = ref<'PERSON' | 'ORGANIZATION' | 'VESSEL'>('ORGANIZATION');
@@ -200,6 +203,12 @@ async function runSamplePdfDemo() {
                 <span>{{ m.datasets.join(', ') }}</span>
               </div>
             </div>
+          </div>
+          <div v-if="manualResult.status === 'HELD' || manualResult.status === 'BLOCKED_TERRITORY'" class="flex-between" style="margin-top: 6px">
+            <span class="text-xs text-muted">Flagged hit recorded in immutable audit log & added to Held Orders Queue.</span>
+            <button type="button" class="btn btn-sm btn-secondary" @click="router.push('/cases')">
+              View in Held Orders Queue →
+            </button>
           </div>
           <div v-else-if="manualResult.status === 'CLEAR'" class="banner banner-success">
             <CheckCircle2 :size="16" />

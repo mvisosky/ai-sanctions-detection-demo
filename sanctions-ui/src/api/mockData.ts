@@ -113,7 +113,7 @@ export const DEMO_CASES: ComplianceCase[] = [
     triageRun: {
       runId: 'trn-9041-g25p',
       modelProvider: 'GOOGLE_GEMINI',
-      modelVersion: 'gemini-2.5-pro',
+      modelVersion: 'gemini-4-hydrogen',
       systemPromptSha256: '4e9a1f8c3d7b2a6e0f1c9d8b7a6e5f4c3d2b1a0e9f8c7d6b5a4e3f2c1d0b9a8e',
       citationVerificationValid: true,
       citationVerificationErrors: [],
@@ -215,7 +215,7 @@ export const DEMO_CASES: ComplianceCase[] = [
     triageRun: {
       runId: 'trn-9042-g25p',
       modelProvider: 'GOOGLE_GEMINI',
-      modelVersion: 'gemini-2.5-pro',
+      modelVersion: 'gemini-4-hydrogen',
       systemPromptSha256: '4e9a1f8c3d7b2a6e0f1c9d8b7a6e5f4c3d2b1a0e9f8c7d6b5a4e3f2c1d0b9a8e',
       citationVerificationValid: true,
       citationVerificationErrors: [],
@@ -314,7 +314,7 @@ export const DEMO_CASES: ComplianceCase[] = [
     triageRun: {
       runId: 'trn-9043-g25p',
       modelProvider: 'GOOGLE_GEMINI',
-      modelVersion: 'gemini-2.5-pro',
+      modelVersion: 'gemini-4-hydrogen',
       systemPromptSha256: '4e9a1f8c3d7b2a6e0f1c9d8b7a6e5f4c3d2b1a0e9f8c7d6b5a4e3f2c1d0b9a8e',
       citationVerificationValid: true,
       citationVerificationErrors: [],
@@ -400,7 +400,7 @@ export const DEMO_CASES: ComplianceCase[] = [
     triageRun: {
       runId: 'trn-9039-g25p',
       modelProvider: 'GOOGLE_GEMINI',
-      modelVersion: 'gemini-2.5-pro',
+      modelVersion: 'gemini-4-hydrogen',
       systemPromptSha256: '4e9a1f8c3d7b2a6e0f1c9d8b7a6e5f4c3d2b1a0e9f8c7d6b5a4e3f2c1d0b9a8e',
       citationVerificationValid: true,
       citationVerificationErrors: [],

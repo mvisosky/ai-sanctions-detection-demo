@@ -145,7 +145,10 @@ function handleLogout() {
             {{ isEmbedded ? 'SHOPIFY EMBEDDED APP' : isAdminMode ? 'PLATFORM ADMIN' : 'STANDALONE WEB' }}
           </span>
           <span v-if="authStore.isDemoMode" class="pill pill-shadow-mode">
-            DEMO / OFFLINE FALLBACK
+            DEMO / OFFLINE FALLBACK · <RouterLink to="/signup" style="color: inherit; text-decoration: underline">Sign up for Live API</RouterLink>
+          </span>
+          <span v-else class="pill pill-auto-cleared">
+            LIVE API CONNECTED
           </span>
           <nav v-if="isEmbedded" class="embedded-nav">
             <RouterLink

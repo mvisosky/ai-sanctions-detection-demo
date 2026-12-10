@@ -65,7 +65,8 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/api/v1/auth/discover",
                                 "/api/v1/auth/magic-link/**",
-                                "/api/v1/auth/signup"
+                                "/api/v1/auth/signup",
+                                "/api/v1/auth/logout"
                         ).permitAll()
                         .requestMatchers("/api/v1/admin/**")
                         .hasAnyRole("PLATFORM_ADMIN", "PLATFORM_SUPPORT", "PLATFORM_AUDITOR")

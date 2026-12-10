@@ -28,12 +28,13 @@ sanctions:
     public-base-url: ${APP_PUBLIC_BASE_URL:http://localhost:8080}
     ui-base-url: ${APP_UI_BASE_URL:http://localhost:5173}
   opensearch:
-    url: ${OPENSEARCH_URL:http://localhost:9200}
+    uri: ${OPENSEARCH_URI:${OPENSEARCH_URL:http://localhost:9200}}
+    url: ${OPENSEARCH_URI:${OPENSEARCH_URL:http://localhost:9200}}
     live-alias: sanctions_entities_live
   gemini:
     api-key: ${GEMINI_API_KEY:}
-    model-name: ${GEMINI_MODEL_NAME:gemini-2.5-pro}
-    temperature: 0.0
+    model-name: ${GEMINI_MODEL_NAME:gemini-4-hydrogen}
+    thinking-level: ${GEMINI_THINKING_LEVEL:HIGH}
   kms:
     provider: local-dev
     key-version: local-v1

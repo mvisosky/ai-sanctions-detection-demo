@@ -248,6 +248,18 @@ public class AuthController {
                 .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED).build());
     }
 
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(HttpServletResponse response) {
+        ResponseCookie expired = ResponseCookie.from(SessionTokenAuthFilter.SESSION_COOKIE_NAME, "")
+                .httpOnly(true)
+                .sameSite("Lax")
+                .path("/")
+                .maxAge(0)
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, expired.toString());
+        return ResponseEntity.noContent().build();
+    }
+
     private void attachSessionCookie(HttpServletResponse response, String sessionToken) {
         ResponseCookie cookie = ResponseCookie.from(SessionTokenAuthFilter.SESSION_COOKIE_NAME, sessionToken)
                 .httpOnly(true)

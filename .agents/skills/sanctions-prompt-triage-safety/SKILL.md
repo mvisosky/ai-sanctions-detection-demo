@@ -21,7 +21,7 @@ The L1 triage pipeline in `sanctions-triage-agent/` is **fail-closed by construc
   3. `lookup_corporate_registry` (`CorporateRegistryPort`, backed by `StubCorporateRegistryAdapter` in Phase 1)
   4. `check_transshipment_risk` (deterministic risk tier)
   Failed/timed-out tools must be logged as `UNAVAILABLE`/`TIMEOUT`/`ERROR` in `toolLedger` without cancelling healthy sibling tools.
-- **Gemini Configuration:** `GeminiTriageModelConfig` targets pinned `gemini-2.5-pro`, `temperature = 0.0`, `ResponseFormat.JSON` with `@Description`-annotated schema records (`TriageMemoSchema`), and falls back fail-closed to `ESCALATE_L2` when `GEMINI_API_KEY` is unset.
+- **Gemini Configuration:** `GeminiTriageModelConfig` targets pinned `gemini-4-hydrogen` (Gemini 4 Hydrogen; configurable `thinking_level` via `GEMINI_THINKING_LEVEL` / `sanctions.gemini.thinking-level` accepting `LOW`, `MEDIUM`, `HIGH` [default], `XHIGH` — never `MINIMAL` or `thinking_budget`; custom `temperature`/`top_p`/`top_k` omitted for Gemini 4), `ResponseFormat.JSON` with `@Description`-annotated schema records (`TriageMemoSchema`), and falls back fail-closed to `ESCALATE_L2` when `GEMINI_API_KEY` is unset.
 
 ## 2. Hard Invariants When Editing Prompts or Gates
 

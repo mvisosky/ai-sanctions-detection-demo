@@ -4,7 +4,7 @@ description: Core architecture, devcontainer build rules, compliance invariants,
 
 # AGENTS.md — Sanctions & Denied-Party Screening SaaS
 
-This repository implements a **multi-tenant, plugin-first, AI-assisted Sanctions & Denied-Party Screening SaaS** built on **Java 25**, **Spring Boot 3.5**, **PostgreSQL 17**, **OpenSearch 2.19**, **RocksDB**, **LangChain4j (Gemini `gemini-2.5-pro`)**, **LangGraph4j**, and **Vue 3**.
+This repository implements a **multi-tenant, plugin-first, AI-assisted Sanctions & Denied-Party Screening SaaS** built on **Java 25**, **Spring Boot 3.5**, **PostgreSQL 17**, **OpenSearch 2.19**, **RocksDB**, **LangChain4j (Gemini 4 Hydrogen / `gemini-4-hydrogen`)**, **LangGraph4j**, and **Vue 3**.
 
 ---
 

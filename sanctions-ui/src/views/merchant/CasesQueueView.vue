@@ -180,7 +180,12 @@ function openCase(caseId: string) {
             </tr>
             <tr v-if="filteredCases.length === 0">
               <td colspan="7" class="text-muted" style="text-align: center; padding: 28px">
-                No compliance cases match the active filters.
+                <div>No compliance cases match the active filters.</div>
+                <div v-if="casesStore.cases.length === 0" style="margin-top: 10px">
+                  <button type="button" class="btn btn-primary btn-sm" @click="router.push('/screen')">
+                    Run a Live Party Screen →
+                  </button>
+                </div>
               </td>
             </tr>
           </tbody>

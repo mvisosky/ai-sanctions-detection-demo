@@ -11,5 +11,5 @@ public record TriageModelMetadata(
         boolean liveModelEnabled
 ) implements Serializable {
     public static final String GOOGLE_AI_GEMINI_PROVIDER = "google-ai-gemini";
-    public static final String DEFAULT_GEMINI_MODEL = "gemini-2.5-pro";
+    public static final String DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
 }

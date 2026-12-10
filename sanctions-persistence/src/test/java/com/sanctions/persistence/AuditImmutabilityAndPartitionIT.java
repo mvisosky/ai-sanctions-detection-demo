@@ -186,7 +186,7 @@ class AuditImmutabilityAndPartitionIT {
                 now,
                 merchant.merchantId(),
                 "google-gemini",
-                "gemini-2.5-pro",
+                "gemini-4-hydrogen",
                 "a".repeat(64),
                 List.of(),
                 null,

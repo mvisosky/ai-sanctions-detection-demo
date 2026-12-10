@@ -1,3 +1,4 @@
+import { ref } from 'vue';
 import { detectRuntimeShell, getShopifySessionToken } from '@/shell/runtimeContext';
 import type {
   AdminOpsOverview,
@@ -7,6 +8,7 @@ import type {
   CaseDispositionRecord,
   ComplianceCase,
   ConnectorCardInfo,
+  ConnectorType,
   DispositionDecision,
   DocumentScreeningResult,
   DomainDiscoveryResponse,
@@ -14,11 +16,14 @@ import type {
   ManualScreeningResult,
   MerchantPolicyConfig,
   PricingTier,
+  ProgramTier,
   SelfSignupRequest,
   SelfSignupResponse,
   TenantOidcConfig,
   TenantRole,
   TenantStatus,
+  TransshipmentRisk,
+  TriageState,
   WhitelistEntry,
 } from '@/types/compliance';
 import {
@@ -35,8 +40,297 @@ import {
   DEMO_WHITELIST,
 } from './mockData';
 
+export interface BackendPrincipal {
+  userId: string;
+  email: string;
+  tenantId?: string;
+  tenantRoles?: string[];
+  platformRoles?: string[];
+  authMethod?: string;
+}
+
+function safeJsonParse<T>(raw: unknown, fallback: T): T {
+  if (typeof raw !== 'string' || !raw.trim()) {
+    return fallback;
+  }
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function normalizeEntityType(raw: unknown): 'PERSON' | 'ORGANIZATION' | 'VESSEL' {
+  const val = String(raw || '').toUpperCase();
+  if (val === 'VESSEL') return 'VESSEL';
+  if (val === 'PERSON') return 'PERSON';
+  return 'ORGANIZATION';
+}
+
+function normalizeProgramTier(raw: unknown): ProgramTier {
+  const val = String(raw || '').toUpperCase();
+  if (val === 'TIER_1_STRICT' || val === 'TIER_2_STANDARD' || val === 'PEP_WATCHLIST') {
+    return val;
+  }
+  return 'TIER_2_STANDARD';
+}
+
+function normalizeTransshipmentRisk(raw: unknown): TransshipmentRisk {
+  const val = String(raw || '').toUpperCase();
+  if (val === 'HIGH' || val === 'MEDIUM' || val === 'LOW') {
+    return val;
+  }
+  return 'LOW';
+}
+
+function normalizeTriageState(raw: unknown): TriageState {
+  const val = String(raw || '').toUpperCase();
+  const valid: TriageState[] = [
+    'ALERT_INGESTED',
+    'DETERMINISTIC_PRECHECK',
+    'PARALLEL_ENRICHMENT',
+    'EVIDENCE_SYNTHESIS',
+    'CITATION_VERIFIER',
+    'POLICY_GATE',
+    'ESCALATED_L2',
+    'AWAITING_RFI',
+    'AUTO_CLEARED',
+    'HUMAN_REVIEW_FAST_TRACK',
+    'WHITELIST_CLEARED',
+  ];
+  if (valid.includes(val as TriageState)) {
+    return val as TriageState;
+  }
+  return 'ALERT_INGESTED';
+}
+
+function isResolvedQueueStatus(raw: unknown, resolvedAt?: unknown): boolean {
+  if (resolvedAt) return true;
+  const val = String(raw || '').toUpperCase();
+  return val === 'RESOLVED' || val === 'BLOCKED' || val === 'WHITELIST_CLEARED' || val === 'AUTO_CLEARED';
+}
+
+function mapAlertWorkQueueItemToCase(item: Record<string, any>): ComplianceCase {
+  const summary = safeJsonParse<Record<string, any>>(item.summaryJson, {});
+  const triageState = normalizeTriageState(item.status);
+  const score = Number(item.matchScore ?? 0);
+  const canonicalId = String(item.matchedCanonicalId || (summary.sanctionedTerritoryHit ? 'TERRITORY-BLOCK' : 'UNSPECIFIED'));
+
+  return {
+    caseId: String(item.alertId || item.screeningEventId || ''),
+    screeningEventId: String(item.screeningEventId || ''),
+    orderReference: String(item.externalOrderId || item.alertId || 'MANUAL'),
+    connectorType: (summary.connectorType as ConnectorType) || 'DIRECT_API',
+    createdAt: String(item.createdAt || new Date().toISOString()),
+    orderValueUsd: Number(summary.orderValueUsd ?? 0),
+    currency: 'USD',
+    status: isResolvedQueueStatus(item.status, item.resolvedAt) ? 'RESOLVED' : 'OPEN',
+    triageState,
+    shadowMode: Boolean(summary.shadowMode ?? true),
+    programTier: normalizeProgramTier(summary.programTier),
+    transshipmentRisk: normalizeTransshipmentRisk(summary.transshipmentRisk),
+    transshipmentHubCountry: summary.buyerCountry || undefined,
+    fulfillmentHoldId: item.fulfillmentHoldId || undefined,
+    datasetVersionId: String(summary.datasetVersionId || 'live'),
+    buyer: {
+      fullName: String(summary.buyerName || item.externalOrderId || 'Unknown Counterparty'),
+      entityType: normalizeEntityType(summary.buyerEntityType),
+      email: '',
+      countryCode: String(summary.buyerCountry || 'N/A'),
+      city: String(summary.buyerCity || ''),
+      address: [summary.buyerCity, summary.buyerCountry].filter(Boolean).join(', ') || 'Not supplied',
+    },
+    sanctionedEntity: {
+      canonicalId,
+      caption: String(summary.matchedCaption || canonicalId),
+      entityType: normalizeEntityType(summary.buyerEntityType),
+      datasets: Array.isArray(summary.sanctionPrograms) ? summary.sanctionPrograms : [],
+      programIds: Array.isArray(summary.sanctionPrograms) ? summary.sanctionPrograms : [],
+      countries: Array.isArray(summary.entityCountries) ? summary.entityCountries : [],
+      birthDates: [],
+      idNumbers: [],
+      strongNames: summary.matchedCaption ? [String(summary.matchedCaption)] : [],
+      remarks: summary.sanctionedTerritoryReason
+        ? String(summary.sanctionedTerritoryReason)
+        : 'Matched via live OpenSanctions two-stage screening.',
+    },
+    scoring: {
+      finalScore: score,
+      nameSimilarity: score,
+      jaroWinkler: score,
+      tokenSetRatio: score,
+      phoneticOverlap: 0,
+      hardIdMatch: score >= 1.0,
+      corroboratedWeakAlias: false,
+      matchedAlias: String(summary.matchedCaption || canonicalId),
+      adjustments: [],
+    },
+    triageRun: {
+      runId: String(item.latestTriageRunId || 'pending'),
+      modelProvider: 'Google Gemini',
+      modelVersion: 'gemini-4-hydrogen',
+      systemPromptSha256: '—',
+      citationVerificationValid: Boolean(item.latestTriageRunId),
+      citationVerificationErrors: [],
+      triggeredRuleIds: [],
+      targetState: triageState,
+      toolLedger: [],
+      dispositionMemo: {
+        recommendedAction: (item.aiRecommendedAction as any) || 'ESCALATE_L2',
+        confidenceScore: Number(item.aiConfidenceScore ?? 0),
+        summaryRationale: item.latestTriageRunId
+          ? 'Open case dossier to inspect full verified L1 triage memo and tool ledger.'
+          : 'Awaiting L1 triage completion or human analyst review.',
+        citedEvidence: [],
+        missingIdentifiers: [],
+      },
+    },
+    dispositions: [],
+  };
+}
+
+function mapCaseDetailResponseToCase(detail: Record<string, any>): ComplianceCase {
+  const base = mapAlertWorkQueueItemToCase(detail.alert || {});
+  const evt = detail.screeningEvent || null;
+  const reqPayload = evt ? safeJsonParse<Record<string, any>>(evt.inputPayloadJson, {}) : {};
+  const breakdown = evt ? safeJsonParse<Record<string, any>>(evt.scoreBreakdownJson, {}) : {};
+  const topCandidate = breakdown.topCandidate || (Array.isArray(breakdown.candidates) ? breakdown.candidates[0] : null);
+  const entity = topCandidate?.entity || null;
+
+  if (evt) {
+    base.datasetVersionId = String(evt.datasetVersionId || base.datasetVersionId);
+    base.connectorType = (evt.connectorType as ConnectorType) || base.connectorType;
+    base.transshipmentRisk = normalizeTransshipmentRisk(evt.transshipmentRiskLevel ?? base.transshipmentRisk);
+  }
+
+  if (reqPayload && Object.keys(reqPayload).length > 0) {
+    const city = String(reqPayload.shippingCity || base.buyer.city || '');
+    const country = String(reqPayload.shippingCountry || base.buyer.countryCode || '');
+    base.orderValueUsd = Number(reqPayload.orderValueUsd ?? base.orderValueUsd);
+    base.buyer = {
+      fullName: String(reqPayload.partyName || base.buyer.fullName),
+      entityType: normalizeEntityType(reqPayload.entityTypeHint ?? base.buyer.entityType),
+      companyName: reqPayload.companyName || undefined,
+      email: String(reqPayload.email || ''),
+      countryCode: country || 'N/A',
+      city,
+      address: [city, reqPayload.shippingRegion, country].filter(Boolean).join(', ') || 'Not supplied',
+      ipCountryCode: reqPayload.ipAddress || undefined,
+      dateOfBirth: reqPayload.birthDate || (reqPayload.birthYear ? String(reqPayload.birthYear) : undefined),
+      taxOrRegId: Array.isArray(reqPayload.idNumbers) && reqPayload.idNumbers.length > 0
+        ? reqPayload.idNumbers.join(', ')
+        : undefined,
+      orderNotes: reqPayload.orderNotes || undefined,
+    };
+  }
+
+  if (entity) {
+    const strongNames: string[] = entity.strong_names || entity.strongNames || [];
+    const programs: string[] = entity.sanction_programs || entity.sanctionPrograms || [];
+    const countries: string[] = entity.countries || [];
+    const birthDates: string[] = entity.birth_dates || entity.birthDates || [];
+    const idNumbers: string[] = entity.id_numbers || entity.idNumbers || [];
+    base.programTier = normalizeProgramTier(entity.program_tier ?? entity.programTier);
+    base.sanctionedEntity = {
+      canonicalId: String(entity.canonical_id || entity.canonicalId || base.sanctionedEntity.canonicalId),
+      caption: strongNames[0] || String(entity.canonical_id || entity.canonicalId || base.sanctionedEntity.caption),
+      entityType: normalizeEntityType(entity.schema_type ?? entity.schemaType),
+      datasets: programs,
+      programIds: programs,
+      countries,
+      birthDates,
+      idNumbers,
+      strongNames,
+      remarks: evt?.sanctionedTerritoryReason
+        ? String(evt.sanctionedTerritoryReason)
+        : `OpenSanctions canonical entity ${entity.canonical_id || entity.canonicalId || ''}`,
+    };
+  }
+
+  if (topCandidate) {
+    base.scoring = {
+      finalScore: Number(topCandidate.finalScore ?? base.scoring.finalScore),
+      nameSimilarity: Number(topCandidate.nameSimilarity ?? 0),
+      jaroWinkler: Number(topCandidate.jaroWinkler ?? 0),
+      tokenSetRatio: Number(topCandidate.tokenSetRatio ?? 0),
+      phoneticOverlap: Number(topCandidate.phoneticOverlap ?? 0),
+      hardIdMatch: Boolean(topCandidate.hardIdMatch),
+      corroboratedWeakAlias: Boolean(topCandidate.corroboratedWeakAlias),
+      matchedAlias: String(topCandidate.matchedAlias || base.sanctionedEntity.caption),
+      adjustments: Array.isArray(topCandidate.adjustments)
+        ? topCandidate.adjustments.map((adj: any) => ({
+            code: String(adj.code || 'DELTA'),
+            label: String(adj.code || 'Adjustment').replace(/_/g, ' '),
+            delta: Number(adj.delta ?? 0),
+            reason: String(adj.explanation || adj.reason || ''),
+          }))
+        : [],
+    };
+  }
+
+  const triage = detail.latestTriageRun || null;
+  if (triage) {
+    const memo = triage.rawDispositionMemo || {};
+    base.triageState = normalizeTriageState(triage.targetState ?? base.triageState);
+    base.shadowMode = Boolean(triage.policyConfigSnapshot?.shadowModeEnabled ?? base.shadowMode);
+    base.triageRun = {
+      runId: String(triage.triageRunId || base.triageRun.runId),
+      modelProvider: String(triage.modelProvider || 'Google Gemini'),
+      modelVersion: String(triage.modelVersion || 'gemini-4-hydrogen'),
+      systemPromptSha256: String(triage.systemPromptSha256 || '—'),
+      citationVerificationValid: Boolean(triage.citationVerificationValid),
+      citationVerificationErrors: Array.isArray(triage.citationVerificationErrors)
+        ? triage.citationVerificationErrors
+        : [],
+      triggeredRuleIds: Array.isArray(triage.triggeredRuleIds) ? triage.triggeredRuleIds.map(String) : [],
+      targetState: normalizeTriageState(triage.targetState),
+      toolLedger: Array.isArray(triage.toolLedger)
+        ? triage.toolLedger.map((t: any) => ({
+            toolCallId: String(t.toolCallId || ''),
+            toolName: String(t.toolName || ''),
+            status: (t.status as any) || 'OK',
+            durationMs: Number(t.latencyMs ?? t.durationMs ?? 0),
+            payloadSummary: String(t.errorMessage || t.payloadJson || '').slice(0, 180),
+          }))
+        : [],
+      dispositionMemo: {
+        recommendedAction: (memo.recommendedAction as any) || 'ESCALATE_L2',
+        confidenceScore: Number(memo.confidenceScore ?? 0),
+        summaryRationale: String(memo.summaryRationale || memo.rationale || 'No LLM synthesis rationale recorded.'),
+        citedEvidence: Array.isArray(memo.citedEvidence)
+          ? memo.citedEvidence.map((c: any) => ({
+              attribute: c.attribute || 'NAME_STRUCTURE',
+              buyerValue: String(c.buyerValue || ''),
+              sanctionValue: String(c.sanctionValue || ''),
+              toolCallId: String(c.toolCallId || ''),
+              sourceJsonPath: String(c.sourceJsonPath || '$'),
+              exactSourceExcerpt: String(c.exactSourceExcerpt || ''),
+              hardExclusion: Boolean(c.hardExclusion),
+              contradictsSanctionMatch: Boolean(c.contradictsSanctionMatch ?? c.contradictsMatch ?? true),
+            }))
+          : [],
+        missingIdentifiers: Array.isArray(memo.missingIdentifiers) ? memo.missingIdentifiers : [],
+      },
+    };
+  }
+
+  if (Array.isArray(detail.dispositions)) {
+    base.dispositions = detail.dispositions.map((d: any) => ({
+      dispositionId: String(d.dispositionId || ''),
+      actorType: d.actorType === 'HUMAN' ? 'HUMAN_ANALYST' : d.actorType === 'AI_AGENT' ? 'AI_POLICY_AUTO' : 'SYSTEM',
+      actorId: String(d.actorId || 'unknown'),
+      decision: d.decision as DispositionDecision,
+      rationale: String(d.rationale || ''),
+      overrodeAiRecommendation: Boolean(d.overrodeAiRecommendation),
+      createdAt: String(d.createdAt || new Date().toISOString()),
+    }));
+  }
+
+  return base;
+}
+
 class SanctionsApiClient {
-  public demoFallbackActive = false;
+  public readonly demoFallbackActive = ref(false);
 
   // Mutable in-memory demo state for interactive offline usage
   private demoCases: ComplianceCase[] = structuredClone(DEMO_CASES);
@@ -67,10 +361,11 @@ class SanctionsApiClient {
     return headers;
   }
 
-  private async requestWithFallback<T>(
+  private async requestWithFallback<T, TRaw = T>(
     path: string,
     init: RequestInit,
-    fallback: () => T
+    fallback: () => T,
+    mapResponse?: (raw: TRaw) => T
   ): Promise<T> {
     try {
       const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData;
@@ -88,15 +383,45 @@ class SanctionsApiClient {
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
-      this.demoFallbackActive = false;
-      return (await response.json()) as T;
+      this.demoFallbackActive.value = false;
+      if (response.status === 204) {
+        return (mapResponse ? mapResponse(undefined as TRaw) : (undefined as T));
+      }
+      const raw = (await response.json()) as TRaw;
+      return mapResponse ? mapResponse(raw) : (raw as unknown as T);
     } catch {
-      this.demoFallbackActive = true;
+      this.demoFallbackActive.value = true;
       return fallback();
     }
   }
 
   // --- Auth & Self-Signup ---
+
+  async getCurrentPrincipal(): Promise<BackendPrincipal | null> {
+    try {
+      const headers = await this.buildHeaders();
+      const response = await fetch('/api/v1/auth/me', {
+        method: 'GET',
+        credentials: 'include',
+        headers,
+      });
+      if (!response.ok) {
+        return null;
+      }
+      this.demoFallbackActive.value = false;
+      return (await response.json()) as BackendPrincipal;
+    } catch {
+      return null;
+    }
+  }
+
+  async logout(): Promise<void> {
+    try {
+      await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' });
+    } catch {
+      // ignore offline logout
+    }
+  }
 
   async discoverHomeRealm(email: string): Promise<DomainDiscoveryResponse> {
     return this.requestWithFallback<DomainDiscoveryResponse>(
@@ -130,7 +455,7 @@ class SanctionsApiClient {
     );
   }
 
-  async requestMagicLink(email: string): Promise<{ sent: boolean; message: string }> {
+  async requestMagicLink(email: string): Promise<{ sent: boolean; message: string; devToken?: string }> {
     return this.requestWithFallback(
       '/api/v1/auth/magic-link/request',
       { method: 'POST', body: JSON.stringify({ email }) },
@@ -139,6 +464,27 @@ class SanctionsApiClient {
         message: `One-time sign-in link sent to ${email} (expires in 15 minutes).`,
       })
     );
+  }
+
+  async verifyMagicLink(
+    token: string
+  ): Promise<{ authenticated: boolean; sessionToken?: string; principal?: BackendPrincipal; message: string } | null> {
+    try {
+      const headers = await this.buildHeaders({ 'Content-Type': 'application/json' });
+      const response = await fetch('/api/v1/auth/magic-link/verify', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({ token }),
+      });
+      if (!response.ok) {
+        return null;
+      }
+      this.demoFallbackActive.value = false;
+      return await response.json();
+    } catch {
+      return null;
+    }
   }
 
   async selfSignup(payload: SelfSignupRequest): Promise<SelfSignupResponse> {
@@ -193,21 +539,23 @@ class SanctionsApiClient {
   // --- Merchant Compliance Cases ---
 
   async listCases(): Promise<ComplianceCase[]> {
-    return this.requestWithFallback<ComplianceCase[]>(
+    return this.requestWithFallback<ComplianceCase[], Record<string, any>[]>(
       '/api/v1/cases',
       { method: 'GET' },
-      () => structuredClone(this.demoCases)
+      () => structuredClone(this.demoCases),
+      (rows) => (Array.isArray(rows) ? rows.map(mapAlertWorkQueueItemToCase) : [])
     );
   }
 
   async getCaseById(caseId: string): Promise<ComplianceCase | null> {
-    return this.requestWithFallback<ComplianceCase | null>(
+    return this.requestWithFallback<ComplianceCase | null, Record<string, any>>(
       `/api/v1/cases/${encodeURIComponent(caseId)}`,
       { method: 'GET' },
       () => {
         const found = this.demoCases.find((c) => c.caseId === caseId);
         return found ? structuredClone(found) : null;
-      }
+      },
+      (raw) => (raw && raw.alert ? mapCaseDetailResponseToCase(raw) : null)
     );
   }
 
@@ -220,68 +568,105 @@ class SanctionsApiClient {
       throw new Error('Audit rationale must be at least 10 characters.');
     }
 
-    return this.requestWithFallback(
-      `/api/v1/cases/${encodeURIComponent(caseId)}/disposition`,
-      { method: 'POST', body: JSON.stringify(payload) },
-      () => {
-        const target = this.demoCases.find((c) => c.caseId === caseId);
-        if (!target) {
-          throw new Error(`Case ${caseId} not found`);
-        }
-
-        const aiRec = target.triageRun.dispositionMemo.recommendedAction;
-        const overrodeAi =
-          (aiRec === 'RECOMMEND_CLEAR' && (payload.decision === 'CONFIRM_BLOCK' || payload.decision === 'ESCALATE_L2')) ||
-          (aiRec === 'ESCALATE_L2' && (payload.decision === 'RELEASE_FALSE_POSITIVE' || payload.decision === 'RELEASE_WHITELIST'));
-
-        const disposition: CaseDispositionRecord = {
-          dispositionId: `disp-${Date.now().toString(36)}`,
-          actorType: 'HUMAN_ANALYST',
-          actorId: payload.actorEmail,
-          decision: payload.decision,
-          rationale: trimmed,
-          overrodeAiRecommendation: overrodeAi,
-          createdAt: new Date().toISOString(),
-        };
-
-        target.dispositions.push(disposition);
-        if (payload.decision === 'ESCALATE_L2') {
-          target.triageState = 'ESCALATED_L2';
-          target.status = 'OPEN';
-        } else if (payload.decision === 'RELEASE_WHITELIST') {
-          target.triageState = 'WHITELIST_CLEARED';
-          target.status = 'RESOLVED';
-          this.demoWhitelist.unshift({
-            whitelistId: `wl-${Date.now().toString(36)}`,
-            merchantId: this.demoPolicy.merchantId,
-            partyName: target.buyer.fullName,
-            partyCountry: target.buyer.countryCode,
-            partyFingerprintHash: `sha256:${target.caseId.toLowerCase()}...f91a`,
-            matchedCanonicalId: target.sanctionedEntity.canonicalId,
-            matchedEntityCaption: target.sanctionedEntity.caption,
-            datasetVersionId: target.datasetVersionId,
-            approvedBy: payload.actorEmail,
-            rationale: trimmed,
-            createdAt: new Date().toISOString(),
-          });
-        } else {
-          target.status = 'RESOLVED';
-        }
-
-        return {
-          updatedCase: structuredClone(target),
-          disposition,
-        };
+    try {
+      const headers = await this.buildHeaders({ 'Content-Type': 'application/json' });
+      const response = await fetch(`/api/v1/cases/${encodeURIComponent(caseId)}/disposition`, {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({ decision: payload.decision, rationale: trimmed }),
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
       }
-    );
+      this.demoFallbackActive.value = false;
+      const body = (await response.json()) as Record<string, any>;
+      const refreshed = await this.getCaseById(caseId);
+      const disp = body.disposition || {};
+      const mappedDisposition: CaseDispositionRecord = {
+        dispositionId: String(disp.dispositionId || `disp-${Date.now().toString(36)}`),
+        actorType: disp.actorType === 'HUMAN' ? 'HUMAN_ANALYST' : 'SYSTEM',
+        actorId: String(disp.actorId || payload.actorEmail),
+        decision: (disp.decision as DispositionDecision) || payload.decision,
+        rationale: String(disp.rationale || trimmed),
+        overrodeAiRecommendation: Boolean(disp.overrodeAiRecommendation),
+        createdAt: String(disp.createdAt || new Date().toISOString()),
+      };
+      if (!refreshed) {
+        throw new Error(`Case ${caseId} could not be reloaded after disposition.`);
+      }
+      return { updatedCase: refreshed, disposition: mappedDisposition };
+    } catch {
+      this.demoFallbackActive.value = true;
+      const target = this.demoCases.find((c) => c.caseId === caseId);
+      if (!target) {
+        throw new Error(`Case ${caseId} not found`);
+      }
+
+      const aiRec = target.triageRun.dispositionMemo.recommendedAction;
+      const overrodeAi =
+        (aiRec === 'RECOMMEND_CLEAR' && (payload.decision === 'CONFIRM_BLOCK' || payload.decision === 'ESCALATE_L2')) ||
+        (aiRec === 'ESCALATE_L2' && (payload.decision === 'RELEASE_FALSE_POSITIVE' || payload.decision === 'RELEASE_WHITELIST'));
+
+      const disposition: CaseDispositionRecord = {
+        dispositionId: `disp-${Date.now().toString(36)}`,
+        actorType: 'HUMAN_ANALYST',
+        actorId: payload.actorEmail,
+        decision: payload.decision,
+        rationale: trimmed,
+        overrodeAiRecommendation: overrodeAi,
+        createdAt: new Date().toISOString(),
+      };
+
+      target.dispositions.push(disposition);
+      if (payload.decision === 'ESCALATE_L2') {
+        target.triageState = 'ESCALATED_L2';
+        target.status = 'OPEN';
+      } else if (payload.decision === 'RELEASE_WHITELIST') {
+        target.triageState = 'WHITELIST_CLEARED';
+        target.status = 'RESOLVED';
+        this.demoWhitelist.unshift({
+          whitelistId: `wl-${Date.now().toString(36)}`,
+          merchantId: this.demoPolicy.merchantId,
+          partyName: target.buyer.fullName,
+          partyCountry: target.buyer.countryCode,
+          partyFingerprintHash: `sha256:${target.caseId.toLowerCase()}...f91a`,
+          matchedCanonicalId: target.sanctionedEntity.canonicalId,
+          matchedEntityCaption: target.sanctionedEntity.caption,
+          datasetVersionId: target.datasetVersionId,
+          approvedBy: payload.actorEmail,
+          rationale: trimmed,
+          createdAt: new Date().toISOString(),
+        });
+      } else {
+        target.status = 'RESOLVED';
+      }
+
+      return {
+        updatedCase: structuredClone(target),
+        disposition,
+      };
+    }
   }
 
   // --- Manual & Document Screening ---
 
   async runManualScreen(payload: ManualScreeningPayload): Promise<ManualScreeningResult> {
-    return this.requestWithFallback<ManualScreeningResult>(
+    const backendBody = {
+      partyName: payload.partyName,
+      companyName: payload.entityType === 'ORGANIZATION' ? payload.partyName : undefined,
+      entityType: payload.entityType === 'ORGANIZATION' ? 'COMPANY' : payload.entityType,
+      countryCode: payload.countryCode.trim().toUpperCase(),
+      city: payload.city || undefined,
+      birthDate: payload.dateOfBirth || undefined,
+      vesselImo: payload.vesselImo || undefined,
+      idNumbers: payload.idNumber ? [payload.idNumber.trim()] : [],
+      transactionValueUsd: payload.orderValueUsd ?? 0,
+    };
+
+    return this.requestWithFallback<ManualScreeningResult, Record<string, any>>(
       '/api/v1/screen',
-      { method: 'POST', body: JSON.stringify(payload) },
+      { method: 'POST', body: JSON.stringify(backendBody) },
       () => {
         const upperCountry = payload.countryCode.trim().toUpperCase();
         const lowerCity = (payload.city || '').toLowerCase();
@@ -360,6 +745,42 @@ class SanctionsApiClient {
           imoChecksumValid: imoValid,
           topMatches: [],
         };
+      },
+      (raw) => {
+        const res = raw.screeningResult || raw;
+        const rawStatus = String(res.status || 'CLEARED');
+        const status: ManualScreeningResult['status'] =
+          rawStatus === 'HELD_SANCTIONED_TERRITORY'
+            ? 'BLOCKED_TERRITORY'
+            : rawStatus === 'HELD_FOR_REVIEW'
+              ? 'HELD'
+              : 'CLEAR';
+        const candidates: any[] = Array.isArray(res.candidates) ? res.candidates : [];
+        return {
+          screeningEventId: String(res.screeningEventId || ''),
+          status,
+          durationMs: Number(res.stage1LatencyMs ?? 0) + Number(res.stage2LatencyMs ?? 0),
+          datasetVersionId: String(res.datasetVersionId || 'live'),
+          transshipmentRisk: normalizeTransshipmentRisk(res.transshipmentRiskLevel),
+          territoryBlocked: res.sanctionedTerritoryReason || undefined,
+          imoChecksumValid: raw.imoValidation ? Boolean(raw.imoValidation.valid) : undefined,
+          fiftyPercentAggregateOwnershipPct: raw.fiftyPercentOwnershipEvaluation?.aggregateSanctionedOwnershipPct
+            ? Number(raw.fiftyPercentOwnershipEvaluation.aggregateSanctionedOwnershipPct)
+            : undefined,
+          topMatches: candidates.slice(0, 5).map((c) => {
+            const entity = c.entity || {};
+            const strongNames: string[] = entity.strong_names || entity.strongNames || [];
+            const programs: string[] = entity.sanction_programs || entity.sanctionPrograms || [];
+            return {
+              canonicalId: String(entity.canonical_id || entity.canonicalId || ''),
+              caption: strongNames[0] || String(c.matchedAlias || entity.canonical_id || 'Matched Entity'),
+              programTier: normalizeProgramTier(entity.program_tier ?? entity.programTier),
+              finalScore: Number(c.finalScore ?? 0),
+              matchedAlias: String(c.matchedAlias || strongNames[0] || ''),
+              datasets: programs,
+            };
+          }),
+        };
       }
     );
   }
@@ -368,7 +789,7 @@ class SanctionsApiClient {
     const formData = new FormData();
     formData.append('file', file);
 
-    return this.requestWithFallback<DocumentScreeningResult>(
+    return this.requestWithFallback<DocumentScreeningResult, Record<string, any>>(
       '/api/v1/screen/document',
       { method: 'POST', body: formData },
       () => ({
@@ -416,7 +837,39 @@ class SanctionsApiClient {
             matchedEntity: 'M/V BALTIC STAR (Hard IMO 9321483 Match — OFAC SDN)',
           },
         ],
-      })
+      }),
+      (raw) => {
+        const extractedDoc = raw.extractedDocument || {};
+        const partyResults: any[] = Array.isArray(raw.partyResults) ? raw.partyResults : [];
+        return {
+          fileName: String(raw.fileName || file.name),
+          documentType: extractedDoc.documentType === 'BILL_OF_LADING' ? 'BILL_OF_LADING' : 'COMMERCIAL_INVOICE',
+          pageCount: Number(extractedDoc.pageCount ?? 1),
+          extractedParties: partyResults.map((p: any, idx: number) => {
+            const sr = p.screeningResult || {};
+            const top = sr.topCandidate;
+            const ent = top?.entity || {};
+            const strongNames: string[] = ent.strong_names || ent.strongNames || [];
+            const rawStatus = String(sr.status || 'CLEARED');
+            const screeningStatus =
+              rawStatus === 'HELD_SANCTIONED_TERRITORY'
+                ? 'TERRITORY_BLOCK'
+                : rawStatus === 'HELD_FOR_REVIEW'
+                  ? 'HIT'
+                  : 'CLEAR';
+            return {
+              role: (['SHIPPER', 'CONSIGNEE', 'NOTIFY_PARTY', 'VESSEL'][idx % 4] as any),
+              name: String(p.partyName || ''),
+              countryCode: String(ent.countries?.[0] || 'N/A'),
+              pageNumber: 1,
+              excerpt: String(p.partyRoleReference || p.partyName || ''),
+              screeningStatus,
+              score: Number(sr.topScore ?? 0),
+              matchedEntity: top ? (strongNames[0] || ent.canonical_id || ent.canonicalId) : undefined,
+            };
+          }),
+        };
+      }
     );
   }
 
@@ -440,8 +893,28 @@ class SanctionsApiClient {
   }
 
   async getWhitelist(): Promise<WhitelistEntry[]> {
-    return this.requestWithFallback('/api/v1/whitelist', { method: 'GET' }, () =>
-      structuredClone(this.demoWhitelist)
+    return this.requestWithFallback<WhitelistEntry[], Record<string, any>[]>(
+      '/api/v1/whitelist',
+      { method: 'GET' },
+      () => structuredClone(this.demoWhitelist),
+      (rows) =>
+        Array.isArray(rows)
+          ? rows.map((w) => ({
+              whitelistId: String(w.whitelistId || ''),
+              merchantId: String(w.merchantId || ''),
+              partyName: String(w.partyName || w.matchedCanonicalId || 'Whitelisted Counterparty'),
+              partyCountry: String(w.partyCountry || '—'),
+              partyFingerprintHash: String(w.partyFingerprintHash || ''),
+              matchedCanonicalId: String(w.matchedCanonicalId || ''),
+              matchedEntityCaption: String(w.matchedEntityCaption || w.matchedCanonicalId || ''),
+              datasetVersionId: String(w.datasetVersionId || ''),
+              approvedBy: String(w.approvedBy || 'Compliance Analyst'),
+              rationale: String(w.rationale || 'Approved via case disposition'),
+              createdAt: String(w.createdAt || new Date().toISOString()),
+              invalidatedAt: w.invalidatedAt || undefined,
+              invalidationReason: w.invalidationReason || undefined,
+            }))
+          : []
     );
   }
 
@@ -457,8 +930,20 @@ class SanctionsApiClient {
   }
 
   async getBillingSummary(): Promise<BillingSummary> {
-    return this.requestWithFallback('/api/v1/billing/summary', { method: 'GET' }, () =>
-      structuredClone(DEMO_BILLING)
+    return this.requestWithFallback<BillingSummary, Record<string, any>>(
+      '/api/v1/billing/summary',
+      { method: 'GET' },
+      () => structuredClone(DEMO_BILLING),
+      (raw) => ({
+        tier: (raw.pricingTier as PricingTier) || 'SHOPIFY_STARTER',
+        monthlyBaseUsd: Number(raw.monthlyBaseUsd ?? 29),
+        includedScreenings: Number(raw.includedScreenings ?? 50),
+        usedScreeningsThisPeriod: Number(raw.usedScreenings ?? 0),
+        overagePerScreeningUsd: Number(raw.overageRateUsd ?? 0.2),
+        trialActive: raw.tenantStatus === 'TRIAL_ACTIVE',
+        trialEndsAt: raw.trialEndsAt || undefined,
+        billingCycleEnd: String(raw.periodEnd || new Date().toISOString()),
+      })
     );
   }
 
@@ -467,13 +952,26 @@ class SanctionsApiClient {
   }
 
   async listApiKeys(): Promise<ApiKeySummary[]> {
-    return this.requestWithFallback('/api/v1/api-keys', { method: 'GET' }, () =>
-      structuredClone(this.demoApiKeys)
+    return this.requestWithFallback<ApiKeySummary[], Record<string, any>[]>(
+      '/api/v1/api-keys',
+      { method: 'GET' },
+      () => structuredClone(this.demoApiKeys),
+      (rows) =>
+        Array.isArray(rows)
+          ? rows.map((k) => ({
+              keyId: String(k.apiKeyId || k.keyId || ''),
+              name: String(k.name || ''),
+              prefix: String(k.keyPrefix || k.prefix || ''),
+              scopes: Array.isArray(k.scopes) ? k.scopes : [],
+              createdAt: String(k.createdAt || new Date().toISOString()),
+              lastUsedAt: k.lastUsedAt || undefined,
+            }))
+          : []
     );
   }
 
   async createApiKey(name: string, scopes: string[]): Promise<ApiKeySummary> {
-    return this.requestWithFallback(
+    return this.requestWithFallback<ApiKeySummary, Record<string, any>>(
       '/api/v1/api-keys',
       { method: 'POST', body: JSON.stringify({ name, scopes }) },
       () => {
@@ -488,6 +986,18 @@ class SanctionsApiClient {
         };
         this.demoApiKeys.unshift({ ...created, plaintextSecretOnce: undefined });
         return created;
+      },
+      (raw) => {
+        const k = raw.key || raw;
+        return {
+          keyId: String(k.apiKeyId || k.keyId || ''),
+          name: String(k.name || name),
+          prefix: String(k.keyPrefix || k.prefix || ''),
+          scopes: Array.isArray(k.scopes) ? k.scopes : scopes,
+          createdAt: String(k.createdAt || new Date().toISOString()),
+          lastUsedAt: k.lastUsedAt || undefined,
+          plaintextSecretOnce: raw.plaintextKey || undefined,
+        };
       }
     );
   }

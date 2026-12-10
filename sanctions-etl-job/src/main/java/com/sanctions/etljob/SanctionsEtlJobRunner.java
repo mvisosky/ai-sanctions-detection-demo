@@ -1,6 +1,7 @@
 package com.sanctions.etljob;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sanctions.domain.screening.SanctionedEntityDocument;
 import com.sanctions.etl.FtMTwoPassIngestionPipeline;
 import com.sanctions.etl.FtMTwoPassIngestionPipeline.IngestionSummary;
 import com.sanctions.etl.opensearch.DeltaWhitelistInvalidator;
@@ -9,27 +10,41 @@ import com.sanctions.etl.opensearch.OpenSearchIndexLifecycleService;
 import com.sanctions.etl.opensearch.OpenSearchIndexLifecycleService.AliasSwapResult;
 import com.sanctions.etl.opensearch.OpenSearchIndexLifecycleService.CanaryVerificationReport;
 import com.sanctions.etl.opensearch.OpenSearchIndexSchemaFactory;
+import com.sanctions.etl.rocksdb.SideTableRecords;
 import com.sanctions.etl.source.OpenSanctionsManifestParser;
 import com.sanctions.etl.source.OpenSanctionsManifestParser.OpenSanctionsManifest;
 import com.sanctions.etl.transform.EntityNormalizer;
+import com.sanctions.etljob.DatasetPersistencePort.DeltaInvalidationSummary;
+import com.sanctions.persistence.version.EntityHashEntry;
+import com.sanctions.persistence.version.OwnershipEdgeRecord;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import org.opensearch.client.opensearch.OpenSearchClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * Executes the end-to-end OpenSanctions two-pass RocksDB ETL and blue/green OpenSearch swap.
+ * Executes the end-to-end OpenSanctions two-pass RocksDB ETL, blue/green OpenSearch swap,
+ * PostgreSQL dataset version registration, ownership-edge capture, and delta whitelist invalidation.
  */
 @Component
 public class SanctionsEtlJobRunner {
 
     private static final Logger log = LoggerFactory.getLogger(SanctionsEtlJobRunner.class);
+    private static final BigDecimal MAX_OWNERSHIP_PERCENTAGE = BigDecimal.valueOf(100);
 
     private final ObjectMapper objectMapper;
     private final String defaultOpenSearchUri;
@@ -37,14 +52,56 @@ public class SanctionsEtlJobRunner {
     private final String openSearchPassword;
     private final int defaultShards;
     private final int defaultReplicas;
+    private final DatasetPersistencePort datasetPersistencePort;
 
+    @Autowired
     public SanctionsEtlJobRunner(
             ObjectMapper objectMapper,
             @Value("${sanctions.opensearch.uri:http://localhost:9200}") String defaultOpenSearchUri,
             @Value("${sanctions.opensearch.username:}") String openSearchUsername,
             @Value("${sanctions.opensearch.password:}") String openSearchPassword,
             @Value("${sanctions.etl.shards:1}") int defaultShards,
-            @Value("${sanctions.etl.replicas:0}") int defaultReplicas
+            @Value("${sanctions.etl.replicas:0}") int defaultReplicas,
+            ObjectProvider<DatasetPersistencePort> datasetPersistencePortProvider
+    ) {
+        this(
+                objectMapper,
+                defaultOpenSearchUri,
+                openSearchUsername,
+                openSearchPassword,
+                defaultShards,
+                defaultReplicas,
+                datasetPersistencePortProvider.getIfAvailable(() -> DatasetPersistencePort.NO_OP)
+        );
+    }
+
+    public SanctionsEtlJobRunner(
+            ObjectMapper objectMapper,
+            String defaultOpenSearchUri,
+            String openSearchUsername,
+            String openSearchPassword,
+            int defaultShards,
+            int defaultReplicas
+    ) {
+        this(
+                objectMapper,
+                defaultOpenSearchUri,
+                openSearchUsername,
+                openSearchPassword,
+                defaultShards,
+                defaultReplicas,
+                DatasetPersistencePort.NO_OP
+        );
+    }
+
+    public SanctionsEtlJobRunner(
+            ObjectMapper objectMapper,
+            String defaultOpenSearchUri,
+            String openSearchUsername,
+            String openSearchPassword,
+            int defaultShards,
+            int defaultReplicas,
+            DatasetPersistencePort datasetPersistencePort
     ) {
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
         this.defaultOpenSearchUri = defaultOpenSearchUri;
@@ -52,10 +109,36 @@ public class SanctionsEtlJobRunner {
         this.openSearchPassword = openSearchPassword;
         this.defaultShards = defaultShards;
         this.defaultReplicas = defaultReplicas;
+        this.datasetPersistencePort = datasetPersistencePort == null
+                ? DatasetPersistencePort.NO_OP
+                : datasetPersistencePort;
+        log.info("Initialized SanctionsEtlJobRunner with datasetPersistencePort={}",
+                this.datasetPersistencePort == DatasetPersistencePort.NO_OP
+                        ? "NO_OP"
+                        : this.datasetPersistencePort.getClass().getSimpleName());
     }
 
     public JobExecutionResult run(JobParameters params) throws IOException {
         Objects.requireNonNull(params, "params must not be null");
+        if (params.dryRun()) {
+            return runDry(params);
+        }
+
+        String opensearchUri = (params.openSearchUri() == null || params.openSearchUri().isBlank())
+                ? defaultOpenSearchUri
+                : params.openSearchUri();
+        OpenSearchClient client = OpenSearchClientFactory.create(
+                opensearchUri, openSearchUsername, openSearchPassword, objectMapper);
+        try (var ignoredTransport = client._transport()) {
+            OpenSearchIndexSchemaFactory schemaFactory = new OpenSearchIndexSchemaFactory(objectMapper);
+            DeltaWhitelistInvalidator invalidator = new DeltaWhitelistInvalidator();
+            OpenSearchIndexLifecycleService lifecycleService = new OpenSearchIndexLifecycleService(
+                    client, schemaFactory, invalidator);
+            return runWithLifecycleService(params, lifecycleService, schemaFactory);
+        }
+    }
+
+    private JobExecutionResult runDry(JobParameters params) throws IOException {
         validateInputFile(params.manifestPath(), "manifest-path");
         validateInputFile(params.ftmPath(), "ftm-path");
 
@@ -68,78 +151,171 @@ public class SanctionsEtlJobRunner {
         FtMTwoPassIngestionPipeline pipeline = new FtMTwoPassIngestionPipeline(
                 objectMapper, normalizer, OpenSearchIndexLifecycleService.BULK_BATCH_SIZE);
 
-        if (params.dryRun()) {
-            AtomicLong dryRunDocs = new AtomicLong();
-            AtomicLong dryRunOwnership = new AtomicLong();
-            IngestionSummary summary = pipeline.execute(
-                    params.ftmPath(),
-                    batch -> dryRunDocs.addAndGet(batch.size()),
-                    edgeBatch -> dryRunOwnership.addAndGet(edgeBatch.size())
-            );
-            log.info("[DRY-RUN] ETL completed cleanly: datasetVersionId={}, docs={}, ownershipEdges={}, "
-                            + "pass1Ms={}, pass2Ms={}",
-                    manifest.datasetVersionId(), dryRunDocs.get(), dryRunOwnership.get(),
-                    summary.pass1ElapsedMs(), summary.pass2ElapsedMs());
-            return new JobExecutionResult(
-                    manifest.datasetVersionId(),
-                    null,
-                    true,
-                    summary,
-                    null,
-                    null
-            );
-        }
+        AtomicLong dryRunDocs = new AtomicLong();
+        AtomicLong dryRunOwnership = new AtomicLong();
+        IngestionSummary summary = pipeline.execute(
+                params.ftmPath(),
+                batch -> dryRunDocs.addAndGet(batch.size()),
+                edgeBatch -> dryRunOwnership.addAndGet(edgeBatch.size())
+        );
+        log.info("[DRY-RUN] ETL completed cleanly: datasetVersionId={}, docs={}, ownershipEdges={}, "
+                        + "pass1Ms={}, pass2Ms={}",
+                manifest.datasetVersionId(), dryRunDocs.get(), dryRunOwnership.get(),
+                summary.pass1ElapsedMs(), summary.pass2ElapsedMs());
+        return new JobExecutionResult(
+                manifest.datasetVersionId(),
+                null,
+                true,
+                summary,
+                null,
+                null,
+                null
+        );
+    }
 
-        String opensearchUri = (params.openSearchUri() == null || params.openSearchUri().isBlank())
-                ? defaultOpenSearchUri
-                : params.openSearchUri();
+    JobExecutionResult runWithLifecycleService(
+            JobParameters params,
+            OpenSearchIndexLifecycleService lifecycleService,
+            OpenSearchIndexSchemaFactory schemaFactory
+    ) throws IOException {
+        validateInputFile(params.manifestPath(), "manifest-path");
+        validateInputFile(params.ftmPath(), "ftm-path");
+
+        OpenSanctionsManifestParser manifestParser = new OpenSanctionsManifestParser(objectMapper);
+        OpenSanctionsManifest manifest = manifestParser.parse(params.manifestPath());
+        String datasetVersionId = manifest.datasetVersionId();
+        log.info("Parsed OpenSanctions manifest: datasetVersionId={}, sourceTimestamp={}, entityCount={}",
+                datasetVersionId, manifest.sourceTimestamp(), manifest.entityCount());
+
         int shards = params.shards() > 0 ? params.shards() : defaultShards;
         int replicas = params.replicas() >= 0 ? params.replicas() : defaultReplicas;
 
-        OpenSearchClient client = OpenSearchClientFactory.create(
-                opensearchUri, openSearchUsername, openSearchPassword, objectMapper);
-        try (var ignoredTransport = client._transport()) {
-            OpenSearchIndexSchemaFactory schemaFactory = new OpenSearchIndexSchemaFactory(objectMapper);
-            DeltaWhitelistInvalidator invalidator = new DeltaWhitelistInvalidator();
-            OpenSearchIndexLifecycleService lifecycleService = new OpenSearchIndexLifecycleService(
-                    client, schemaFactory, invalidator);
+        String previousActiveVersionId = datasetPersistencePort.findActiveDatasetVersionId().orElse(null);
+        String expectedPhysicalIndex = schemaFactory.physicalIndexName(datasetVersionId);
+        datasetPersistencePort.registerStagingVersion(
+                datasetVersionId, expectedPhysicalIndex, manifest.sourceTimestamp());
 
-            String physicalIndex = lifecycleService.createPhysicalIndex(manifest.datasetVersionId(), shards);
+        try {
+            String physicalIndex = lifecycleService.createPhysicalIndex(datasetVersionId, shards);
+
+            EntityNormalizer normalizer = new EntityNormalizer();
+            FtMTwoPassIngestionPipeline pipeline = new FtMTwoPassIngestionPipeline(
+                    objectMapper, normalizer, OpenSearchIndexLifecycleService.BULK_BATCH_SIZE);
 
             AtomicLong indexedDocs = new AtomicLong();
+            AtomicLong persistedHashes = new AtomicLong();
+            AtomicLong persistedOwnershipEdges = new AtomicLong();
             IngestionSummary summary = pipeline.execute(
                     params.ftmPath(),
                     batch -> {
                         try {
                             long count = lifecycleService.bulkIndexDocuments(physicalIndex, batch);
                             indexedDocs.addAndGet(count);
+                            List<EntityHashEntry> hashEntries = toEntityHashEntries(batch);
+                            persistedHashes.addAndGet(
+                                    datasetPersistencePort.persistEntityHashes(datasetVersionId, hashEntries));
                         } catch (IOException e) {
                             throw new IllegalStateException("Bulk indexing failed for " + physicalIndex, e);
                         }
                     },
-                    edgeBatch -> log.debug("Captured {} ownership edges during Pass 2", edgeBatch.size())
+                    edgeBatch -> {
+                        List<OwnershipEdgeRecord> mapped = toPersistenceOwnershipEdges(datasetVersionId, edgeBatch);
+                        int inserted = datasetPersistencePort.persistOwnershipEdges(datasetVersionId, mapped);
+                        persistedOwnershipEdges.addAndGet(inserted);
+                    }
             );
 
-            log.info("Bulk indexed {} documents into {}", indexedDocs.get(), physicalIndex);
+            log.info("Bulk indexed {} documents into {} (persistedHashes={}, persistedOwnershipEdges={})",
+                    indexedDocs.get(), physicalIndex, persistedHashes.get(), persistedOwnershipEdges.get());
             lifecycleService.finalizeIndexForServing(physicalIndex, replicas);
 
             CanaryVerificationReport canaryReport = lifecycleService.runCanarySmokeQueries(
                     physicalIndex, OpenSearchIndexLifecycleService.defaultCanarySuite());
 
             AliasSwapResult swapResult = lifecycleService.atomicSwapLiveAlias(physicalIndex);
-            log.info("ETL job succeeded: alias={} now points to {} (datasetVersionId={}, docs={})",
+
+            DeltaInvalidationSummary deltaSummary = datasetPersistencePort.activateAndInvalidateDelta(
+                    previousActiveVersionId, datasetVersionId, summary.documentsEmitted());
+
+            log.info("ETL job succeeded: alias={} now points to {} (datasetVersionId={}, docs={}, "
+                            + "changedCanonicalIds={}, invalidatedWhitelists={})",
                     swapResult.aliasName(), swapResult.activeIndexName(),
-                    manifest.datasetVersionId(), summary.documentsEmitted());
+                    datasetVersionId, summary.documentsEmitted(),
+                    deltaSummary.changedCanonicalIdsCount(), deltaSummary.invalidatedWhitelistEntries());
 
             return new JobExecutionResult(
-                    manifest.datasetVersionId(),
+                    datasetVersionId,
                     physicalIndex,
                     false,
                     summary,
                     canaryReport,
-                    swapResult
+                    swapResult,
+                    deltaSummary
             );
+        } catch (IOException | RuntimeException ex) {
+            try {
+                datasetPersistencePort.markFailed(datasetVersionId);
+            } catch (RuntimeException markEx) {
+                log.error("Failed to mark datasetVersionId={} as FAILED after ETL error", datasetVersionId, markEx);
+            }
+            throw ex;
         }
+    }
+
+    private static List<EntityHashEntry> toEntityHashEntries(List<SanctionedEntityDocument> batch) {
+        Map<String, String> deduped = new LinkedHashMap<>(batch.size());
+        for (SanctionedEntityDocument doc : batch) {
+            if (doc.canonicalId() != null && !doc.canonicalId().isBlank()
+                    && doc.contentHash() != null && !doc.contentHash().isBlank()) {
+                deduped.put(doc.canonicalId(), doc.contentHash());
+            }
+        }
+        List<EntityHashEntry> entries = new ArrayList<>(deduped.size());
+        for (Map.Entry<String, String> e : deduped.entrySet()) {
+            entries.add(new EntityHashEntry(e.getKey(), e.getValue()));
+        }
+        return entries;
+    }
+
+    private static List<OwnershipEdgeRecord> toPersistenceOwnershipEdges(
+            String datasetVersionId,
+            List<SideTableRecords.OwnershipEdgeRecord> edgeBatch
+    ) {
+        if (edgeBatch == null || edgeBatch.isEmpty()) {
+            return List.of();
+        }
+        List<OwnershipEdgeRecord> mapped = new ArrayList<>(edgeBatch.size());
+        for (SideTableRecords.OwnershipEdgeRecord edge : edgeBatch) {
+            if (edge.ownerEntityId() == null || edge.ownerEntityId().isBlank()
+                    || edge.assetEntityId() == null || edge.assetEntityId().isBlank()) {
+                continue;
+            }
+            BigDecimal pct = sanitizeOwnershipPercentage(edge.percentage(), edge.edgeId());
+            String relationshipType = (edge.role() == null || edge.role().isBlank())
+                    ? "OWNERSHIP"
+                    : edge.role().trim();
+            mapped.add(new OwnershipEdgeRecord(
+                    UUID.randomUUID(),
+                    datasetVersionId,
+                    edge.ownerEntityId(),
+                    edge.assetEntityId(),
+                    pct,
+                    relationshipType,
+                    "opensanctions"
+            ));
+        }
+        return mapped;
+    }
+
+    private static BigDecimal sanitizeOwnershipPercentage(BigDecimal raw, String edgeId) {
+        if (raw == null) {
+            return null;
+        }
+        if (raw.compareTo(BigDecimal.ZERO) < 0 || raw.compareTo(MAX_OWNERSHIP_PERCENTAGE) > 0) {
+            log.debug("Ignoring out-of-range ownership percentage {} on edge {}", raw, edgeId);
+            return null;
+        }
+        return raw;
     }
 
     private static void validateInputFile(Path path, String optionName) throws IOException {
@@ -166,6 +342,7 @@ public class SanctionsEtlJobRunner {
             boolean dryRun,
             IngestionSummary ingestionSummary,
             CanaryVerificationReport canaryReport,
-            AliasSwapResult aliasSwapResult
+            AliasSwapResult aliasSwapResult,
+            DeltaInvalidationSummary deltaInvalidationSummary
     ) {}
 }

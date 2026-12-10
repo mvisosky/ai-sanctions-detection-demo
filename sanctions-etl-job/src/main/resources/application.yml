@@ -3,6 +3,17 @@ spring:
     name: sanctions-etl-job
   main:
     web-application-type: none
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/sanctions_db}
+    username: ${SPRING_DATASOURCE_USERNAME:sanctions_admin}
+    password: ${SPRING_DATASOURCE_PASSWORD:sanctions_dev_password}
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+  flyway:
+    enabled: ${SPRING_FLYWAY_ENABLED:true}
+    locations: classpath:db/migration
+    baseline-on-migrate: true
 
 sanctions:
   opensearch:
@@ -12,3 +23,5 @@ sanctions:
   etl:
     shards: ${SANCTIONS_ETL_SHARDS:1}
     replicas: ${SANCTIONS_ETL_REPLICAS:0}
+    persistence:
+      enabled: ${SANCTIONS_ETL_PERSISTENCE_ENABLED:true}

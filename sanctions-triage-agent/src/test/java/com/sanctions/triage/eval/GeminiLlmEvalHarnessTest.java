@@ -44,7 +44,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Live nightly LLM evaluation harness against {@code gemini-2.5-pro} using the golden JSON fixture set
+ * Live nightly LLM evaluation harness against {@code gemini-4-hydrogen} (Gemini 4 Hydrogen) using the golden JSON fixture set
  * in {@code /eval/golden-triage-cases.json}.
  *
  * <p>Excluded from standard {@code mvn test} via {@code @Tag("llm-eval")} and runnable with
@@ -78,7 +78,7 @@ class GeminiLlmEvalHarnessTest {
     ) {}
 
     @Test
-    void evaluateLiveGemini25ProAgainstGoldenFixtureSet() throws Exception {
+    void evaluateLiveGeminiHydrogenAgainstGoldenFixtureSet() throws Exception {
         String apiKey = System.getenv("GEMINI_API_KEY");
         Assumptions.assumeTrue(
                 apiKey != null && !apiKey.isBlank(),
@@ -88,6 +88,9 @@ class GeminiLlmEvalHarnessTest {
         String modelName = Optional.ofNullable(System.getenv("GEMINI_EVAL_MODEL"))
                 .filter(s -> !s.isBlank())
                 .orElse(TriageModelMetadata.DEFAULT_GEMINI_MODEL);
+        String thinkingLevel = Optional.ofNullable(System.getenv("GEMINI_THINKING_LEVEL"))
+                .filter(s -> !s.isBlank())
+                .orElse(GeminiTriageModelConfig.DEFAULT_THINKING_LEVEL);
 
         List<GoldenEvalCase> cases = loadGoldenCases();
         assertThat(cases).isNotEmpty();
@@ -95,6 +98,7 @@ class GeminiLlmEvalHarnessTest {
         EvidenceSynthesisAiService aiService = GeminiTriageModelConfig.buildLiveAiService(
                 apiKey,
                 modelName,
+                thinkingLevel,
                 0.0,
                 Duration.ofSeconds(45)
         );

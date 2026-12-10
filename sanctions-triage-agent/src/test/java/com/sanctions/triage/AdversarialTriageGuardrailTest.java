@@ -569,7 +569,7 @@ class AdversarialTriageGuardrailTest {
                 PROMPT_REGISTRY,
                 XML_SANITIZER,
                 synthesizer,
-                new TriageModelMetadata("google-ai-gemini", "gemini-2.5-pro", false),
+                new TriageModelMetadata("google-ai-gemini", TriageModelMetadata.DEFAULT_GEMINI_MODEL, false),
                 CITATION_VERIFIER,
                 POLICY_GATE,
                 new DefaultTriageActionExecutor(List.of(holdPort)),

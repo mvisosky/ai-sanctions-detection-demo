@@ -46,6 +46,9 @@ public class FtMTwoPassIngestionPipeline {
     private static final Logger log = LoggerFactory.getLogger(FtMTwoPassIngestionPipeline.class);
 
     public static final int DEFAULT_BATCH_SIZE = 2_000;
+    private static final long PASS1_PROGRESS_INTERVAL = 50_000L;
+    private static final long PASS2_DOC_PROGRESS_INTERVAL = 10_000L;
+    private static final long PASS2_OWNERSHIP_PROGRESS_INTERVAL = 50_000L;
 
     private static final Set<String> TARGET_SCHEMAS = Set.of(
             "Person",
@@ -84,6 +87,7 @@ public class FtMTwoPassIngestionPipeline {
         ObjectReader reader = objectMapper.readerFor(FtMEntityRecord.class);
 
         try (RocksDbSideTableStore sideStore = RocksDbSideTableStore.openTemporary(objectMapper)) {
+            log.info("Starting Pass 1 (RocksDB side-table indexing) for {}", ftmNdjsonPath.toAbsolutePath());
             Pass1Stats pass1 = runPass1(ftmNdjsonPath, reader, sideStore);
             Instant pass1Done = Instant.now();
             log.info("Pass 1 completed in {} ms: totalLines={}, sanctions={}, identifications={}, ownership={}, directorships={}",
@@ -91,6 +95,7 @@ public class FtMTwoPassIngestionPipeline {
                     pass1.totalLines(), pass1.sanctionEdges(), pass1.identificationEdges(),
                     pass1.ownershipEdges(), pass1.directorshipEdges());
 
+            log.info("Starting Pass 2 (entity normalization & batch emission) for {}", ftmNdjsonPath.toAbsolutePath());
             Pass2Stats pass2 = runPass2(
                     ftmNdjsonPath, reader, sideStore, documentBatchConsumer, ownershipBatchConsumer);
             Instant pass2Done = Instant.now();
@@ -114,6 +119,7 @@ public class FtMTwoPassIngestionPipeline {
     }
 
     private Pass1Stats runPass1(Path ftmPath, ObjectReader reader, RocksDbSideTableStore store) throws IOException {
+        Instant pass1Start = Instant.now();
         long totalLines = 0;
         long sanctions = 0;
         long identifications = 0;
@@ -125,6 +131,11 @@ public class FtMTwoPassIngestionPipeline {
             while (it.hasNext()) {
                 FtMEntityRecord rec = it.next();
                 totalLines++;
+                if (totalLines % PASS1_PROGRESS_INTERVAL == 0) {
+                    log.info("Pass 1 progress: lines={}, sanctions={}, identifications={}, ownership={}, directorships={} ({} ms)",
+                            totalLines, sanctions, identifications, ownerships, directorships,
+                            Duration.between(pass1Start, Instant.now()).toMillis());
+                }
                 if (rec == null || rec.schema() == null || rec.id() == null) {
                     continue;
                 }
@@ -232,7 +243,10 @@ public class FtMTwoPassIngestionPipeline {
             Consumer<List<SanctionedEntityDocument>> documentBatchConsumer,
             Consumer<List<OwnershipEdgeRecord>> ownershipBatchConsumer
     ) throws IOException {
+        Instant pass2Start = Instant.now();
+        long scannedLines = 0;
         long emittedDocs = 0;
+        long nextDocProgressLog = PASS2_DOC_PROGRESS_INTERVAL;
         long emittedOwnerships = 0;
         Map<String, String> contentHashes = new HashMap<>();
         List<SanctionedEntityDocument> docBatch = new ArrayList<>(batchSize);
@@ -241,6 +255,7 @@ public class FtMTwoPassIngestionPipeline {
              MappingIterator<FtMEntityRecord> it = reader.readValues(br)) {
             while (it.hasNext()) {
                 FtMEntityRecord rec = it.next();
+                scannedLines++;
                 if (rec == null || rec.id() == null || rec.schema() == null) {
                     continue;
                 }
@@ -263,6 +278,13 @@ public class FtMTwoPassIngestionPipeline {
                 if (docBatch.size() >= batchSize) {
                     documentBatchConsumer.accept(List.copyOf(docBatch));
                     docBatch.clear();
+                    if (emittedDocs >= nextDocProgressLog) {
+                        log.info("Pass 2 progress: scannedLines={}, emittedDocs={} ({} ms)",
+                                scannedLines, emittedDocs,
+                                Duration.between(pass2Start, Instant.now()).toMillis());
+                        nextDocProgressLog = ((emittedDocs / PASS2_DOC_PROGRESS_INTERVAL) + 1)
+                                * PASS2_DOC_PROGRESS_INTERVAL;
+                    }
                 }
             }
         }
@@ -275,12 +297,20 @@ public class FtMTwoPassIngestionPipeline {
         if (ownershipBatchConsumer != null) {
             List<OwnershipEdgeRecord> edgeBatch = new ArrayList<>(batchSize);
             long[] edgeCounter = new long[] {0L};
+            long[] nextEdgeProgressLog = new long[] {PASS2_OWNERSHIP_PROGRESS_INTERVAL};
             store.forEachOwnership(edge -> {
                 edgeBatch.add(edge);
                 edgeCounter[0]++;
                 if (edgeBatch.size() >= batchSize) {
                     ownershipBatchConsumer.accept(List.copyOf(edgeBatch));
                     edgeBatch.clear();
+                    if (edgeCounter[0] >= nextEdgeProgressLog[0]) {
+                        log.info("Pass 2 ownership progress: emittedOwnershipEdges={} ({} ms)",
+                                edgeCounter[0],
+                                Duration.between(pass2Start, Instant.now()).toMillis());
+                        nextEdgeProgressLog[0] = ((edgeCounter[0] / PASS2_OWNERSHIP_PROGRESS_INTERVAL) + 1)
+                                * PASS2_OWNERSHIP_PROGRESS_INTERVAL;
+                    }
                 }
             });
             if (!edgeBatch.isEmpty()) {

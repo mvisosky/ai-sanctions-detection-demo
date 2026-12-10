@@ -11,12 +11,14 @@ const authStore = useAuthStore();
 const email = ref('');
 const discovery = ref<DomainDiscoveryResponse | null>(null);
 const magicLinkSentMessage = ref<string | null>(null);
+const magicLinkDevToken = ref<string | null>(null);
 const ssoRedirectNotice = ref<string | null>(null);
 const errorMessage = ref<string | null>(null);
 
 async function handleDiscover() {
   errorMessage.value = null;
   magicLinkSentMessage.value = null;
+  magicLinkDevToken.value = null;
   ssoRedirectNotice.value = null;
 
   if (!email.value.trim() || !email.value.includes('@')) {
@@ -41,7 +43,25 @@ function handleCorporateSsoRedirect() {
 }
 
 async function handleMagicLink() {
-  magicLinkSentMessage.value = await authStore.sendMagicLink(email.value.trim());
+  errorMessage.value = null;
+  const res = await authStore.sendMagicLink(email.value.trim());
+  magicLinkSentMessage.value = res.message;
+  magicLinkDevToken.value = res.devToken ?? null;
+}
+
+async function handleVerifyMagicLink() {
+  errorMessage.value = null;
+  if (magicLinkDevToken.value) {
+    const ok = await authStore.verifyMagicLink(magicLinkDevToken.value);
+    if (ok) {
+      ssoRedirectNotice.value = 'Authenticated against live API via Magic Link. Loading workspace...';
+      router.push('/cases');
+      return;
+    }
+    errorMessage.value = authStore.error || 'Unable to verify magic link. If this is a new email, create a workspace via Self-Signup first.';
+    return;
+  }
+  handlePasswordlessDemoContinue('Magic Link Verification');
 }
 
 function handlePasswordlessDemoContinue(provider: string) {
@@ -161,9 +181,9 @@ function handlePasswordlessDemoContinue(provider: string) {
               type="button"
               class="btn btn-sm btn-secondary"
               style="margin-top: 8px"
-              @click="handlePasswordlessDemoContinue('Magic Link Verification')"
+              @click="handleVerifyMagicLink"
             >
-              Simulate Magic Link Click →
+              {{ magicLinkDevToken ? 'Verify Magic Link & Sign In →' : 'Simulate Magic Link Click →' }}
             </button>
           </div>
         </div>

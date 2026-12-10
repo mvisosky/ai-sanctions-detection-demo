@@ -23,7 +23,8 @@ services:
     environment:
       - discovery.type=single-node
       - DISABLE_SECURITY_PLUGIN=true
-      - OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m
+      - http.compression=false
+      - OPENSEARCH_JAVA_OPTS=-Xms1g -Xmx1g
     ports:
       - "9200:9200"
     volumes:
@@ -48,6 +49,9 @@ services:
       context: ./.devcontainer
     image: sanctions-java25-devcontainer:latest
     working_dir: /workspace
+    ports:
+      - "8080:8080"
+      - "5173:5173"
     volumes:
       - .:/workspace
       - maven_repo:/root/.m2

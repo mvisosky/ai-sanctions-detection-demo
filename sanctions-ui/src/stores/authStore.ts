@@ -21,7 +21,32 @@ export const useAuthStore = defineStore('auth', () => {
 
   const isAuthenticated = computed(() => session.value !== null);
   const isPlatformAdminUser = computed(() => Boolean(session.value?.platformRole));
-  const isDemoMode = computed(() => apiClient.demoFallbackActive || session.value?.authMethod === 'DEMO');
+  const isDemoMode = computed(() => apiClient.demoFallbackActive.value || session.value?.authMethod === 'DEMO');
+
+  async function hydrateSession(): Promise<boolean> {
+    const principal = await apiClient.getCurrentPrincipal();
+    if (!principal || !principal.tenantId) {
+      return false;
+    }
+    const email = principal.email || 'user@sanctionsguard.local';
+    const tenantRole = (principal.tenantRoles?.[0] as UserSession['tenantRole']) || 'TENANT_ADMIN';
+    const platformRole = principal.platformRoles?.[0] as UserSession['platformRole'] | undefined;
+    session.value = {
+      userId: principal.userId,
+      email,
+      displayName: email.split('@')[0],
+      merchantId: principal.tenantId,
+      merchantName: session.value?.merchantId === principal.tenantId ? session.value.merchantName : `Workspace ${principal.tenantId.slice(0, 8)}`,
+      tenantRole,
+      platformRole,
+      authMethod: (principal.authMethod as UserSession['authMethod']) || 'MAGIC_LINK',
+      onboardingSource: session.value?.onboardingSource || 'SELF_SIGNUP',
+      tenantStatus: session.value?.tenantStatus || 'TRIAL_ACTIVE',
+      trialRemaining: session.value?.trialRemaining,
+      trialLimit: session.value?.trialLimit,
+    };
+    return true;
+  }
 
   function refreshShellContext(pathname?: string) {
     if (pathname) {
@@ -56,12 +81,43 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function sendMagicLink(email: string): Promise<string> {
+  async function sendMagicLink(email: string): Promise<{ message: string; devToken?: string }> {
     loading.value = true;
     error.value = null;
     try {
       const res = await apiClient.requestMagicLink(email);
-      return res.message;
+      return { message: res.message, devToken: res.devToken };
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  async function verifyMagicLink(token: string): Promise<boolean> {
+    loading.value = true;
+    error.value = null;
+    try {
+      const res = await apiClient.verifyMagicLink(token);
+      if (!res || !res.authenticated || !res.principal) {
+        return false;
+      }
+      const p = res.principal;
+      if (!p.tenantId) {
+        error.value = 'No workspace is linked to this email yet. Create a workspace via Self-Signup first.';
+        return false;
+      }
+      session.value = {
+        userId: p.userId,
+        email: p.email,
+        displayName: p.email.split('@')[0],
+        merchantId: p.tenantId,
+        merchantName: `Workspace ${p.tenantId.slice(0, 8)}`,
+        tenantRole: (p.tenantRoles?.[0] as UserSession['tenantRole']) || 'TENANT_ADMIN',
+        platformRole: p.platformRoles?.[0] as UserSession['platformRole'] | undefined,
+        authMethod: 'MAGIC_LINK',
+        onboardingSource: 'SELF_SIGNUP',
+        tenantStatus: 'ACTIVE',
+      };
+      return true;
     } finally {
       loading.value = false;
     }
@@ -81,7 +137,7 @@ export const useAuthStore = defineStore('auth', () => {
           merchantId: res.merchantId,
           merchantName: res.organizationName || payload.organizationName,
           tenantRole: 'TENANT_ADMIN',
-          authMethod: 'MAGIC_LINK',
+          authMethod: apiClient.demoFallbackActive.value ? 'DEMO' : 'MAGIC_LINK',
           onboardingSource: 'SELF_SIGNUP',
           tenantStatus: 'TRIAL_ACTIVE',
           trialRemaining: res.trialScreeningLimit ?? 50,
@@ -104,7 +160,8 @@ export const useAuthStore = defineStore('auth', () => {
     };
   }
 
-  function signOut() {
+  async function signOut() {
+    await apiClient.logout();
     session.value = null;
     discoveryResult.value = null;
   }
@@ -120,10 +177,12 @@ export const useAuthStore = defineStore('auth', () => {
     isAuthenticated,
     isPlatformAdminUser,
     isDemoMode,
+    hydrateSession,
     refreshShellContext,
     toggleTheme,
     discoverEmail,
     sendMagicLink,
+    verifyMagicLink,
     submitSelfSignup,
     signInDemo,
     signOut,

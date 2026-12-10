@@ -1,6 +1,7 @@
 package com.sanctions.api.merchant;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sanctions.api.auth.SessionTokenService;
 import com.sanctions.api.auth.TenantContextHolder;
 import com.sanctions.api.integration.ScreeningEngineGateway;
 import com.sanctions.connector.b2b.FiftyPercentOwnershipEvaluator;
@@ -12,22 +13,37 @@ import com.sanctions.connector.b2b.VesselImoValidator;
 import com.sanctions.connector.b2b.VesselImoValidator.ImoValidationResult;
 import com.sanctions.domain.billing.ConnectorType;
 import com.sanctions.domain.compliance.MerchantPolicyConfig;
+import com.sanctions.domain.screening.CandidateMatch;
 import com.sanctions.domain.screening.EntitySchemaType;
 import com.sanctions.domain.screening.ScreeningRequest;
 import com.sanctions.domain.screening.ScreeningResult;
+import com.sanctions.domain.screening.ScreeningStatus;
+import com.sanctions.domain.triage.TriageRunRecord;
 import com.sanctions.persistence.audit.ScreeningEventAuditRepository;
 import com.sanctions.persistence.audit.ScreeningEventRecord;
+import com.sanctions.persistence.tenant.AlertWorkQueueRepository;
+import com.sanctions.persistence.tenant.AlertWorkQueueRepository.AlertWorkQueueItem;
 import com.sanctions.persistence.tenant.BillingMeterRepository;
 import com.sanctions.persistence.tenant.MerchantPolicyRepository;
+import com.sanctions.triage.graph.SanctionsTriageGraph;
+import com.sanctions.triage.graph.TriageAlertContext;
+import jakarta.annotation.PreDestroy;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.MediaType;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -46,29 +62,38 @@ import org.springframework.web.multipart.MultipartFile;
 @RequestMapping("/api/v1/screen")
 public class ManualScreeningController {
 
+    private static final Logger log = LoggerFactory.getLogger(ManualScreeningController.class);
+
     private final ScreeningEngineGateway screeningGateway;
     private final MerchantPolicyRepository policyRepository;
     private final ScreeningEventAuditRepository auditRepository;
+    private final AlertWorkQueueRepository alertWorkQueueRepository;
     private final BillingMeterRepository billingMeterRepository;
     private final TradeDocumentPartyExtractor documentExtractor;
     private final FiftyPercentOwnershipEvaluator ownershipEvaluator;
+    private final SanctionsTriageGraph triageGraph;
     private final TenantContextHolder tenantContextHolder;
     private final ObjectMapper objectMapper;
+    private final ExecutorService virtualExecutor = Executors.newVirtualThreadPerTaskExecutor();
 
     public ManualScreeningController(ScreeningEngineGateway screeningGateway,
                                      MerchantPolicyRepository policyRepository,
                                      ScreeningEventAuditRepository auditRepository,
+                                     AlertWorkQueueRepository alertWorkQueueRepository,
                                      BillingMeterRepository billingMeterRepository,
                                      TradeDocumentPartyExtractor documentExtractor,
                                      FiftyPercentOwnershipEvaluator ownershipEvaluator,
+                                     ObjectProvider<SanctionsTriageGraph> triageGraphProvider,
                                      TenantContextHolder tenantContextHolder,
                                      ObjectMapper objectMapper) {
         this.screeningGateway = screeningGateway;
         this.policyRepository = policyRepository;
         this.auditRepository = auditRepository;
+        this.alertWorkQueueRepository = alertWorkQueueRepository;
         this.billingMeterRepository = billingMeterRepository;
         this.documentExtractor = documentExtractor;
         this.ownershipEvaluator = ownershipEvaluator;
+        this.triageGraph = triageGraphProvider.getIfAvailable();
         this.tenantContextHolder = tenantContextHolder;
         this.objectMapper = objectMapper;
     }
@@ -120,7 +145,7 @@ public class ManualScreeningController {
         );
 
         ScreeningResult result = screeningGateway.screen(request, policy);
-        persistAuditAndMeter(request, result);
+        persistAuditAndMeter(request, result, policy);
 
         OwnershipEvaluation ownershipEval = null;
         if (body.ownershipEdges() != null && !body.ownershipEdges().isEmpty()) {
@@ -149,7 +174,7 @@ public class ManualScreeningController {
         for (ScreeningRequest req : partyRequests) {
             ScreeningResult res = screeningGateway.screen(req, policy);
             try {
-                persistAuditAndMeter(req, res);
+                persistAuditAndMeter(req, res, policy);
             } catch (Exception ignored) {
                 // Keep batch resilient
             }
@@ -159,11 +184,12 @@ public class ManualScreeningController {
         return new DocumentScreenResponse(fileName, extracted, outcomes);
     }
 
-    private void persistAuditAndMeter(ScreeningRequest req, ScreeningResult res) throws Exception {
-        var top = res.topCandidate();
+    private void persistAuditAndMeter(ScreeningRequest req, ScreeningResult res, MerchantPolicyConfig policy) throws Exception {
+        CandidateMatch top = res.topCandidate();
+        Instant screenedAt = res.screenedAt() != null ? res.screenedAt() : Instant.now();
         auditRepository.append(new ScreeningEventRecord(
                 res.screeningEventId(),
-                res.screenedAt() != null ? res.screenedAt() : Instant.now(),
+                screenedAt,
                 req.merchantId(),
                 req.connectorType(),
                 req.externalOrderId(),
@@ -182,6 +208,131 @@ public class ManualScreeningController {
                 res.stage2LatencyMs()
         ));
         billingMeterRepository.recordUsageIdempotent(req.merchantId(), res.screeningEventId(), req.connectorType(), 1);
+
+        if (res.status() == ScreeningStatus.HELD_FOR_REVIEW
+                || res.status() == ScreeningStatus.HELD_SANCTIONED_TERRITORY) {
+            String priority = res.sanctionedTerritoryHit() ? "CRITICAL" : "HIGH";
+            String summaryJson = buildAlertSummaryJson(req, res, policy);
+            alertWorkQueueRepository.upsertAlert(new AlertWorkQueueItem(
+                    UUID.randomUUID(),
+                    req.merchantId(),
+                    res.screeningEventId(),
+                    screenedAt,
+                    null,
+                    req.externalOrderId(),
+                    req.fulfillmentOrderId(),
+                    null,
+                    top != null && top.entity() != null ? top.entity().canonicalId() : null,
+                    res.topScore(),
+                    "OPEN",
+                    priority,
+                    null,
+                    null,
+                    null,
+                    summaryJson,
+                    Instant.now(),
+                    Instant.now(),
+                    null
+            ));
+            scheduleAsyncTriage(req, res, policy);
+        }
+    }
+
+    private String buildAlertSummaryJson(ScreeningRequest req, ScreeningResult res, MerchantPolicyConfig policy) {
+        try {
+            CandidateMatch top = res.topCandidate();
+            var entity = top != null ? top.entity() : null;
+            Map<String, Object> summary = new LinkedHashMap<>();
+            summary.put("connectorType", req.connectorType() != null ? req.connectorType().name() : "DIRECT_API");
+            summary.put("datasetVersionId", res.datasetVersionId());
+            summary.put("orderValueUsd", req.orderValueUsd() != null ? req.orderValueUsd() : BigDecimal.ZERO);
+            summary.put("shadowMode", policy != null && policy.shadowModeEnabled());
+            summary.put("buyerName", req.partyName());
+            summary.put("buyerEntityType", req.entityTypeHint() != null ? req.entityTypeHint().name() : "PERSON");
+            summary.put("buyerCountry", req.shippingCountry() != null ? req.shippingCountry() : "");
+            summary.put("buyerCity", req.shippingCity() != null ? req.shippingCity() : "");
+            summary.put("transshipmentRisk", res.transshipmentRiskLevel() != null ? res.transshipmentRiskLevel().name() : "LOW");
+            summary.put("sanctionedTerritoryHit", res.sanctionedTerritoryHit());
+            if (res.sanctionedTerritoryReason() != null) {
+                summary.put("sanctionedTerritoryReason", res.sanctionedTerritoryReason());
+            }
+            if (entity != null) {
+                summary.put("matchedCaption", entity.strongNames().isEmpty() ? entity.canonicalId() : entity.strongNames().getFirst());
+                summary.put("programTier", entity.programTier() != null ? entity.programTier().name() : "TIER_2_STANDARD");
+                summary.put("sanctionPrograms", entity.sanctionPrograms());
+                summary.put("entityCountries", entity.countries());
+            } else if (res.sanctionedTerritoryHit()) {
+                summary.put("matchedCaption", res.sanctionedTerritoryReason() != null
+                        ? res.sanctionedTerritoryReason() : "Sanctioned Territory Block");
+                summary.put("programTier", "TIER_1_STRICT");
+                summary.put("sanctionPrograms", List.of("SANCTIONED_TERRITORY"));
+            }
+            return objectMapper.writeValueAsString(summary);
+        } catch (Exception ex) {
+            return "{}";
+        }
+    }
+
+    private void scheduleAsyncTriage(ScreeningRequest request, ScreeningResult result, MerchantPolicyConfig policy) {
+        if (triageGraph == null) {
+            return;
+        }
+        Runnable task = () -> virtualExecutor.submit(() -> runAsyncTriage(request, result, policy));
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            task.run();
+                        }
+                    }
+            );
+        } else {
+            task.run();
+        }
+    }
+
+    private void runAsyncTriage(ScreeningRequest request, ScreeningResult result, MerchantPolicyConfig policy) {
+        try {
+            String fingerprint = SessionTokenService.sha256Hex(
+                    (request.partyName() + "|" + request.shippingCountry() + "|" + request.email()).toLowerCase());
+            TriageAlertContext alertContext = new TriageAlertContext(
+                    UUID.randomUUID(),
+                    request,
+                    result,
+                    fingerprint,
+                    0,
+                    null,
+                    Instant.now()
+            );
+            TriageRunRecord runRecord = triageGraph.run(alertContext, policy);
+            if (request.merchantId() != null) {
+                String recommended = runRecord.rawDispositionMemo() != null
+                        && runRecord.rawDispositionMemo().recommendedAction() != null
+                        ? runRecord.rawDispositionMemo().recommendedAction().name()
+                        : null;
+                Double confidence = runRecord.rawDispositionMemo() != null
+                        ? runRecord.rawDispositionMemo().confidenceScore()
+                        : null;
+                alertWorkQueueRepository.updateTriageOutcome(
+                        request.merchantId(),
+                        result.screeningEventId(),
+                        runRecord.triageRunId(),
+                        runRecord.targetState().name(),
+                        recommended,
+                        confidence,
+                        null
+                );
+            }
+        } catch (Exception ex) {
+            log.error("Async SanctionsTriageGraph execution failed for manual screeningEventId={}",
+                    result.screeningEventId(), ex);
+        }
+    }
+
+    @PreDestroy
+    public void shutdown() {
+        virtualExecutor.shutdown();
     }
 
     public record ManualScreenRequest(

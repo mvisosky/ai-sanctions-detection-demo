@@ -13,6 +13,10 @@ import com.sanctions.etl.source.OpenSanctionsManifestParser;
 import com.sanctions.etl.source.OpenSanctionsManifestParser.OpenSanctionsManifest;
 import com.sanctions.etl.transform.EntityNormalizer;
 import com.sanctions.etl.transform.EntityNormalizer.StrippedName;
+import com.sanctions.etl.transform.IndexableEntity;
+import com.sanctions.etl.transform.NameSearchFields;
+import com.sanctions.etl.transform.NameSearchFieldsBuilder;
+import com.sanctions.matching.NameMatchingRuleset;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -46,14 +50,17 @@ class FtMTwoPassIngestionPipelineTest {
         Path ftmPath = Path.of(getClass().getResource("/fixtures/sample-entities.ftm.json").toURI());
         FtMTwoPassIngestionPipeline pipeline = new FtMTwoPassIngestionPipeline(objectMapper, normalizer, 2);
 
-        List<SanctionedEntityDocument> emittedDocs = new ArrayList<>();
+        List<IndexableEntity> emittedEntities = new ArrayList<>();
         List<OwnershipEdgeRecord> emittedEdges = new ArrayList<>();
 
         IngestionSummary summary = pipeline.execute(
                 ftmPath,
-                emittedDocs::addAll,
+                emittedEntities::addAll,
                 emittedEdges::addAll
         );
+        List<SanctionedEntityDocument> emittedDocs = emittedEntities.stream()
+                .map(IndexableEntity::document)
+                .toList();
 
         assertThat(summary.documentsEmitted()).isEqualTo(5L);
         assertThat(summary.sanctionEdgesIndexed()).isEqualTo(4L);
@@ -120,6 +127,65 @@ class FtMTwoPassIngestionPipelineTest {
         assertThat(edge.ownerEntityId()).isEqualTo("os-person-001");
         assertThat(edge.assetEntityId()).isEqualTo("os-company-001");
         assertThat(edge.percentage()).isEqualByComparingTo(new BigDecimal("60"));
+    }
+
+    @Test
+    void pipelineDerivesNameSearchFieldsFromStrongNamesOnly() throws Exception {
+        Path ftmPath = Path.of(getClass().getResource("/fixtures/sample-entities.ftm.json").toURI());
+        FtMTwoPassIngestionPipeline pipeline = new FtMTwoPassIngestionPipeline(objectMapper, normalizer, 2);
+
+        List<IndexableEntity> emittedEntities = new ArrayList<>();
+        pipeline.execute(ftmPath, emittedEntities::addAll, null);
+
+        Map<String, NameSearchFields> searchById = emittedEntities.stream()
+                .collect(Collectors.toMap(e -> e.document().entityId(), IndexableEntity::searchFields));
+
+        NameSearchFields person = searchById.get("os-person-001");
+        assertThat(person.nameRuleset()).isEqualTo(NameMatchingRuleset.VERSION);
+        // BGN romanization of the Cyrillic original; the generic ICU form stored in strong_names differs.
+        assertThat(person.nameVariants()).contains("Viktor Anatolyevich But");
+        assertThat(person.nameKeys()).contains("v:viktor", "n:victor", "v:but");
+        assertThat(person.namePhoneticKeys()).isNotEmpty();
+        // No model is configured, so no vectors are written.
+        assertThat(person.nameVectors()).isEmpty();
+
+        // Weak aliases "Merchant of Death" and "Boris" must not reach any derived field.
+        assertThat(String.join(" ", person.nameVariants()).toLowerCase())
+                .doesNotContain("merchant").doesNotContain("death").doesNotContain("boris");
+        assertThat(person.nameKeys())
+                .noneMatch(k -> k.contains("merchant") || k.contains("death") || k.contains("boris"));
+
+        NameSearchFields company = searchById.get("os-company-001");
+        assertThat(company.nameKeys()).contains("s:volga", "c:ENERGY", "c:TRADING");
+        // Legal forms never become search keys, and the weak alias "Volga" alone adds nothing new.
+        assertThat(company.nameKeys())
+                .noneMatch(k -> k.equals("v:llc") || k.equals("v:gmbh") || k.equals("v:oao"));
+    }
+
+    @Test
+    void derivedSearchFieldsDoNotChangeTheContentHash() {
+        FtMEntityRecord cyrillic = new FtMEntityRecord(
+                "os-hash-2",
+                "Юрий Чайка",
+                "Person",
+                List.of(),
+                List.of("us_ofac_sdn"),
+                Map.of("name", List.of("Юрий Чайка"), "topics", List.of("sanction")),
+                true,
+                null,
+                null,
+                null
+        );
+        SanctionedEntityDocument doc = normalizer.normalize(cyrillic, List.of(), List.of());
+        NameSearchFields search = new NameSearchFieldsBuilder().build(cyrillic, doc);
+
+        // strong_names keeps the generic romanization that existing hashes were computed from;
+        // the list-style romanization lives only in the derived field.
+        assertThat(doc.strongNames()).containsExactly("Urij Cajka");
+        assertThat(search.nameVariants()).containsExactly("Yuriy Chayka");
+        assertThat(doc.contentHash()).isEqualTo(normalizer.computeContentHash(
+                doc.canonicalId(), doc.schemaType(), doc.programTier(), doc.activeSanction(),
+                List.of("Urij Cajka"), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of()));
     }
 
     @Test

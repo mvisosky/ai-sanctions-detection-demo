@@ -41,6 +41,23 @@ describe('CaseDetailView — Citation Rendering & Mandatory Rationale Enforcemen
     expect(wrapper.get('[data-testid="citation-excerpt"]').text()).toContain('1954-11-02');
   });
 
+  it('renders name match evidence rows with the matched words, channel label and similarity', async () => {
+    const router = createTestRouter();
+    await router.push('/cases/CASE-2026-9041');
+    await router.isReady();
+
+    const wrapper = mount(CaseDetailView, {
+      global: { plugins: [createPinia(), router] },
+    });
+    await flushPromises();
+
+    const rows = wrapper.findAll('[data-testid="name-evidence-row"]');
+    expect(rows).toHaveLength(3);
+    expect(rows[0].text()).toContain('viktor');
+    expect(rows[0].text()).toContain('Exact');
+    expect(rows[0].text()).toContain('1.00');
+  });
+
   it('enforces mandatory >= 10 character rationale before enabling disposition buttons', async () => {
     const router = createTestRouter();
     await router.push('/cases/CASE-2026-9041');

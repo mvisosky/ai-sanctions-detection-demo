@@ -109,6 +109,11 @@ export const DEMO_CASES: ComplianceCase[] = [
         { code: 'GEO_DOMESTIC_NON_NEXUS', label: 'Domestic Non-Nexus Geo (DE)', delta: -0.05, reason: 'Munich, DE with matching DE IP; no nexus to RU' },
         { code: 'DOB_YEAR_MISMATCH', label: 'Birth Year Gap (1988 vs 1954)', delta: -0.04, reason: 'Partial contextual dampening; verified further in L1 triage' },
       ],
+      nameEvidence: [
+        { queryToken: 'viktor', candidateToken: 'viktor', channel: 'EXACT', similarity: 1.0, detail: '' },
+        { queryToken: 'petrovich', candidateToken: 'petrovich', channel: 'EXACT', similarity: 1.0, detail: '' },
+        { queryToken: 'sokolov', candidateToken: 'sokolov', channel: 'EXACT', similarity: 1.0, detail: '' },
+      ],
     },
     triageRun: {
       runId: 'trn-9041-g25p',
@@ -211,6 +216,11 @@ export const DEMO_CASES: ComplianceCase[] = [
         { code: 'ENTITY_TYPE_ALIGNED', label: 'Entity Type Aligned (ORG)', delta: 0.04, reason: 'Both buyer and entity are corporate legal entities' },
         { code: 'GEO_TRANSSHIPMENT_HUB', label: 'Tier-1 Transshipment Hub (AE + IR nexus)', delta: 0.05, reason: 'Dubai JAFZA destination with sanctioned IR nexus' },
       ],
+      nameEvidence: [
+        { queryToken: 'noor', candidateToken: 'noor', channel: 'EXACT', similarity: 1.0, detail: '' },
+        { queryToken: 'horizon', candidateToken: 'horizon', channel: 'EXACT', similarity: 1.0, detail: '' },
+        { queryToken: 'trading', candidateToken: 'trading', channel: 'EXACT', similarity: 1.0, detail: '' },
+      ],
     },
     triageRun: {
       runId: 'trn-9042-g25p',
@@ -310,6 +320,10 @@ export const DEMO_CASES: ComplianceCase[] = [
       adjustments: [
         { code: 'GEO_TRANSSHIPMENT_HUB', label: 'Transshipment Hub (TR)', delta: 0.05, reason: 'Istanbul maritime hub with RU nexus' },
       ],
+      nameEvidence: [
+        { queryToken: 'kamil', candidateToken: 'kamil', channel: 'EXACT', similarity: 1.0, detail: '' },
+        { queryToken: 'demir', candidateToken: 'demir', channel: 'EXACT', similarity: 1.0, detail: '' },
+      ],
     },
     triageRun: {
       runId: 'trn-9043-g25p',
@@ -395,6 +409,10 @@ export const DEMO_CASES: ComplianceCase[] = [
       matchedAlias: 'Elena Ivanova',
       adjustments: [
         { code: 'GEO_DOMESTIC_NON_NEXUS', label: 'Domestic US Buyer', delta: -0.05, reason: 'Portland, US with US IP' },
+      ],
+      nameEvidence: [
+        { queryToken: 'elena', candidateToken: 'elena', channel: 'EXACT', similarity: 1.0, detail: '' },
+        { queryToken: 'ivanova', candidateToken: 'ivanova', channel: 'EXACT', similarity: 1.0, detail: '' },
       ],
     },
     triageRun: {

@@ -2,6 +2,7 @@ package com.sanctions.etljob;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sanctions.domain.screening.SanctionedEntityDocument;
+import com.sanctions.domain.spi.NameEmbeddingPort;
 import com.sanctions.etl.FtMTwoPassIngestionPipeline;
 import com.sanctions.etl.FtMTwoPassIngestionPipeline.IngestionSummary;
 import com.sanctions.etl.opensearch.DeltaWhitelistInvalidator;
@@ -14,7 +15,11 @@ import com.sanctions.etl.rocksdb.SideTableRecords;
 import com.sanctions.etl.source.OpenSanctionsManifestParser;
 import com.sanctions.etl.source.OpenSanctionsManifestParser.OpenSanctionsManifest;
 import com.sanctions.etl.transform.EntityNormalizer;
+import com.sanctions.etl.transform.IndexableEntity;
+import com.sanctions.etl.transform.NameSearchFieldsBuilder;
 import com.sanctions.etljob.DatasetPersistencePort.DeltaInvalidationSummary;
+import com.sanctions.matching.analysis.NameAnalyzer;
+import com.sanctions.matching.semantic.OnnxNameEmbeddingAdapter;
 import com.sanctions.persistence.version.EntityHashEntry;
 import com.sanctions.persistence.version.OwnershipEdgeRecord;
 import java.io.IOException;
@@ -53,6 +58,7 @@ public class SanctionsEtlJobRunner {
     private final int defaultShards;
     private final int defaultReplicas;
     private final DatasetPersistencePort datasetPersistencePort;
+    private final NameEmbeddingPort nameEmbeddingPort;
 
     @Autowired
     public SanctionsEtlJobRunner(
@@ -62,7 +68,10 @@ public class SanctionsEtlJobRunner {
             @Value("${sanctions.opensearch.password:}") String openSearchPassword,
             @Value("${sanctions.etl.shards:1}") int defaultShards,
             @Value("${sanctions.etl.replicas:0}") int defaultReplicas,
-            ObjectProvider<DatasetPersistencePort> datasetPersistencePortProvider
+            ObjectProvider<DatasetPersistencePort> datasetPersistencePortProvider,
+            @Value("${sanctions.matching.semantic.embedding.model-path:}") String embeddingModelPath,
+            @Value("${sanctions.matching.semantic.embedding.tokenizer-path:}") String embeddingTokenizerPath,
+            @Value("${sanctions.matching.semantic.embedding.model-id:}") String embeddingModelId
     ) {
         this(
                 objectMapper,
@@ -71,7 +80,8 @@ public class SanctionsEtlJobRunner {
                 openSearchPassword,
                 defaultShards,
                 defaultReplicas,
-                datasetPersistencePortProvider.getIfAvailable(() -> DatasetPersistencePort.NO_OP)
+                datasetPersistencePortProvider.getIfAvailable(() -> DatasetPersistencePort.NO_OP),
+                OnnxNameEmbeddingAdapter.loadOrDisabled(embeddingModelPath, embeddingTokenizerPath, embeddingModelId)
         );
     }
 
@@ -103,6 +113,29 @@ public class SanctionsEtlJobRunner {
             int defaultReplicas,
             DatasetPersistencePort datasetPersistencePort
     ) {
+        this(
+                objectMapper,
+                defaultOpenSearchUri,
+                openSearchUsername,
+                openSearchPassword,
+                defaultShards,
+                defaultReplicas,
+                datasetPersistencePort,
+                NameEmbeddingPort.DISABLED
+        );
+    }
+
+    public SanctionsEtlJobRunner(
+            ObjectMapper objectMapper,
+            String defaultOpenSearchUri,
+            String openSearchUsername,
+            String openSearchPassword,
+            int defaultShards,
+            int defaultReplicas,
+            DatasetPersistencePort datasetPersistencePort,
+            NameEmbeddingPort nameEmbeddingPort
+    ) {
+        this.nameEmbeddingPort = nameEmbeddingPort == null ? NameEmbeddingPort.DISABLED : nameEmbeddingPort;
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
         this.defaultOpenSearchUri = defaultOpenSearchUri;
         this.openSearchUsername = openSearchUsername;
@@ -112,10 +145,21 @@ public class SanctionsEtlJobRunner {
         this.datasetPersistencePort = datasetPersistencePort == null
                 ? DatasetPersistencePort.NO_OP
                 : datasetPersistencePort;
-        log.info("Initialized SanctionsEtlJobRunner with datasetPersistencePort={}",
+        log.info("Initialized SanctionsEtlJobRunner with datasetPersistencePort={}, nameEmbeddingModel={}",
                 this.datasetPersistencePort == DatasetPersistencePort.NO_OP
                         ? "NO_OP"
-                        : this.datasetPersistencePort.getClass().getSimpleName());
+                        : this.datasetPersistencePort.getClass().getSimpleName(),
+                this.nameEmbeddingPort.isEnabled() ? this.nameEmbeddingPort.modelId() : "disabled");
+    }
+
+    private NameSearchFieldsBuilder newSearchFieldsBuilder() {
+        return new NameSearchFieldsBuilder(new NameAnalyzer(), nameEmbeddingPort);
+    }
+
+    private OpenSearchIndexSchemaFactory newSchemaFactory() {
+        return nameEmbeddingPort.isEnabled()
+                ? new OpenSearchIndexSchemaFactory(objectMapper, nameEmbeddingPort.dimension())
+                : new OpenSearchIndexSchemaFactory(objectMapper);
     }
 
     public JobExecutionResult run(JobParameters params) throws IOException {
@@ -130,7 +174,7 @@ public class SanctionsEtlJobRunner {
         OpenSearchClient client = OpenSearchClientFactory.create(
                 opensearchUri, openSearchUsername, openSearchPassword, objectMapper);
         try (var ignoredTransport = client._transport()) {
-            OpenSearchIndexSchemaFactory schemaFactory = new OpenSearchIndexSchemaFactory(objectMapper);
+            OpenSearchIndexSchemaFactory schemaFactory = newSchemaFactory();
             DeltaWhitelistInvalidator invalidator = new DeltaWhitelistInvalidator();
             OpenSearchIndexLifecycleService lifecycleService = new OpenSearchIndexLifecycleService(
                     client, schemaFactory, invalidator);
@@ -149,7 +193,8 @@ public class SanctionsEtlJobRunner {
 
         EntityNormalizer normalizer = new EntityNormalizer();
         FtMTwoPassIngestionPipeline pipeline = new FtMTwoPassIngestionPipeline(
-                objectMapper, normalizer, OpenSearchIndexLifecycleService.BULK_BATCH_SIZE);
+                objectMapper, normalizer, OpenSearchIndexLifecycleService.BULK_BATCH_SIZE,
+                newSearchFieldsBuilder());
 
         AtomicLong dryRunDocs = new AtomicLong();
         AtomicLong dryRunOwnership = new AtomicLong();
@@ -200,7 +245,8 @@ public class SanctionsEtlJobRunner {
 
             EntityNormalizer normalizer = new EntityNormalizer();
             FtMTwoPassIngestionPipeline pipeline = new FtMTwoPassIngestionPipeline(
-                    objectMapper, normalizer, OpenSearchIndexLifecycleService.BULK_BATCH_SIZE);
+                    objectMapper, normalizer, OpenSearchIndexLifecycleService.BULK_BATCH_SIZE,
+                    newSearchFieldsBuilder());
 
             AtomicLong indexedDocs = new AtomicLong();
             AtomicLong persistedHashes = new AtomicLong();
@@ -262,9 +308,10 @@ public class SanctionsEtlJobRunner {
         }
     }
 
-    private static List<EntityHashEntry> toEntityHashEntries(List<SanctionedEntityDocument> batch) {
+    private static List<EntityHashEntry> toEntityHashEntries(List<IndexableEntity> batch) {
         Map<String, String> deduped = new LinkedHashMap<>(batch.size());
-        for (SanctionedEntityDocument doc : batch) {
+        for (IndexableEntity entity : batch) {
+            SanctionedEntityDocument doc = entity.document();
             if (doc.canonicalId() != null && !doc.canonicalId().isBlank()
                     && doc.contentHash() != null && !doc.contentHash().isBlank()) {
                 deduped.put(doc.canonicalId(), doc.contentHash());

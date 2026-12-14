@@ -8,7 +8,7 @@ import com.sanctions.domain.compliance.DatasetVersionRecord;
 import com.sanctions.domain.identity.MerchantTenant;
 import com.sanctions.domain.identity.OnboardingSource;
 import com.sanctions.domain.identity.TenantStatus;
-import com.sanctions.domain.screening.SanctionedEntityDocument;
+import com.sanctions.etl.transform.IndexableEntity;
 import com.sanctions.etl.opensearch.DeltaWhitelistInvalidator;
 import com.sanctions.etl.opensearch.OpenSearchClientFactory;
 import com.sanctions.etl.opensearch.OpenSearchIndexLifecycleService;
@@ -241,7 +241,7 @@ class PostgresDatasetPersistenceIT {
         }
 
         @Override
-        public long bulkIndexDocuments(String physicalIndexName, List<SanctionedEntityDocument> documents) {
+        public long bulkIndexDocuments(String physicalIndexName, List<IndexableEntity> documents) {
             return documents.size();
         }
 

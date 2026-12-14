@@ -1,0 +1,188 @@
+# Corporate legal-form designators. They are ignored when comparing organisation names, so
+# "Eagle Drugs Co." and "Eagle Drugs Inc" compare as "Eagle Drugs".
+#
+# Format: one designator per line; punctuation and case are irrelevant ("S.A. de C.V." = "sa de cv").
+# Native-script entries are romanized on load. A designator is only recognised at the start or the
+# end of a name, and never when removing it would leave nothing.
+
+# English-speaking jurisdictions
+llc
+l.l.c.
+ltd
+limited
+inc
+incorporated
+corp
+corporation
+co
+company
+co ltd
+co., ltd.
+company limited
+plc
+llp
+lp
+pllc
+pty
+pty ltd
+pvt
+pvt ltd
+private limited
+limited liability company
+limited partnership
+joint stock company
+open joint stock company
+closed joint stock company
+public joint stock company
+jsc
+ojsc
+cjsc
+pjsc
+
+# Germany, Austria, Switzerland
+gmbh
+mbh
+ag
+kg
+ohg
+ug
+gmbh & co kg
+aktiengesellschaft
+gesellschaft mit beschrankter haftung
+
+# France, Belgium, Luxembourg, Lebanon
+sa
+s.a.
+sas
+s.a.s.
+sarl
+s.a.r.l.
+sasu
+eurl
+snc
+sca
+sal
+s.a.l.
+societe anonyme
+cie
+compagnie
+
+# Italy
+spa
+s.p.a.
+srl
+s.r.l.
+sapa
+societa per azioni
+compagnia
+
+# Spain, Portugal, Latin America
+s.l.
+s.l.u.
+sociedad anonima
+s.a. de c.v.
+s. de r.l.
+s. de r.l. de c.v.
+s.a.b. de c.v.
+sapi de cv
+c.a.
+ltda
+lda
+eireli
+cia
+cia ltda
+compania
+compañía
+companhia
+
+# Netherlands, Nordics, Baltics
+nv
+n.v.
+bv
+b.v.
+vof
+ab
+asa
+a/s
+aps
+oy
+oyj
+uab
+sia
+
+# Central and Eastern Europe
+s.r.o.
+spol s r o
+a.s.
+d.o.o.
+d.d.
+sp z o o
+sp. z o.o.
+kft
+zrt
+nyrt
+ood
+eood
+ead
+
+# Russia and CIS
+ооо
+ао
+зао
+оао
+пао
+тоо
+тов
+ooo
+ao
+zao
+oao
+pao
+too
+общество с ограниченной ответственностью
+акционерное общество
+открытое акционерное общество
+закрытое акционерное общество
+публичное акционерное общество
+компания
+
+# Turkey
+a.ş.
+anonim sirketi
+limited sirketi
+ltd sti
+sirketi
+
+# Middle East and Gulf free zones
+fze
+fzco
+fzc
+fz llc
+dmcc
+wll
+w.l.l.
+psc
+saog
+saoc
+sae
+s.a.e.
+est
+شركة
+
+# Asia-Pacific
+sdn bhd
+bhd
+sendirian berhad
+berhad
+tbk
+pte
+pte ltd
+kk
+k.k.
+kabushiki kaisha
+有限公司
+股份有限公司
+有限责任公司
+公司
+株式会社
+주식회사

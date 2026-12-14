@@ -202,6 +202,14 @@ async function runSamplePdfDemo() {
                 <span class="mono">{{ m.canonicalId }}</span>
                 <span>{{ m.datasets.join(', ') }}</span>
               </div>
+              <div
+                v-if="m.matchReasons.length > 0"
+                class="text-xs text-muted"
+                style="margin-top: 4px"
+                data-testid="match-reasons"
+              >
+                Matched "{{ m.matchedAlias }}": {{ m.matchReasons.join(' · ') }}
+              </div>
             </div>
           </div>
           <div v-if="manualResult.status === 'HELD' || manualResult.status === 'BLOCKED_TERRITORY'" class="flex-between" style="margin-top: 6px">

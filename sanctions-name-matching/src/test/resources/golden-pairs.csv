@@ -1,0 +1,80 @@
+# Name pairs that must match. Columns: kind | screened name | listed name | channel that must appear | minimum aligned score
+# The first rows are the examples the feature was specified with.
+
+# --- Phonetic similarity: Jesus -> Heyzeus -> Haezoos
+PERSON | Heyzeus Garcia | Jesus Garcia | PHONETIC | 0.90
+PERSON | Haezoos Garcia | Jesus Garcia | PHONETIC | 0.90
+PERSON | Haezoos Garcia | Heyzeus Garcia | PHONETIC | 0.90
+PERSON | Jorje Ramires | Jorge Ramirez | FUZZY | 0.88
+# Every word matches by sound only, so the score is held at the soft-only cap and needs corroboration.
+PERSON | Mikel Shumaker | Michael Schumacher | PHONETIC | 0.84
+PERSON | Shvarts Boris | Boris Schwarz | PHONETIC | 0.90
+
+# --- Transliteration and spelling variants: Abdul Rasheed -> Abd al-Rashid
+PERSON | Abdul Rasheed | Abd al-Rashid | TRANSLITERATION | 0.95
+PERSON | Abdulrasheed | Abd al-Rashid | TRANSLITERATION | 0.95
+PERSON | Abd-ur-Rasheed | Abdul Rashid | TRANSLITERATION | 0.95
+PERSON | Abdurrashid | Abdul Rasheed | TRANSLITERATION | 0.95
+PERSON | Abdel Rachid | Abd al-Rashid | TRANSLITERATION | 0.95
+PERSON | Viktor Bout | Victor But | TRANSLITERATION | 0.95
+PERSON | Sergej Lawrow | Sergey Lavrov | TRANSLITERATION | 0.95
+PERSON | Serguei Lavrov | Sergei Lavrov | TRANSLITERATION | 0.95
+PERSON | Dmitriy Medvedev | Dmitry Medvedev | TRANSLITERATION | 0.95
+PERSON | Mohammed bin Salman | Muhammad bin Salman | TRANSLITERATION | 0.95
+PERSON | Usama bin Ladin | Osama bin Laden | TRANSLITERATION | 0.90
+PERSON | Moammar Qaddafi | Muammar Gaddafi | TRANSLITERATION | 0.90
+PERSON | Hossein Salami | Hussein Salami | TRANSLITERATION | 0.95
+PERSON | Yusuf al-Qaradawi | Youssef Qaradawi | TRANSLITERATION | 0.95
+PERSON | Kim Jong-un | Kim Jong Un | EXACT | 0.99
+PERSON | Xi Jin Ping | Xi Jinping | TRANSLITERATION | 0.95
+PERSON | Tchaikovsky Pyotr | Petr Chaykovskiy | TRANSLITERATION | 0.95
+PERSON | Ivanoff Igor | Igor Ivanov | TRANSLITERATION | 0.95
+PERSON | Hans Mueller | Hans Müller | EXACT | 0.99
+PERSON | Garcia Lopez, Juan | Juan Garcia Lopez | EXACT | 0.99
+
+# --- Nicknames and honorifics: William - Will - Bill - Billy
+PERSON | Bill Clinton | William Clinton | NICKNAME | 0.95
+PERSON | Billy Clinton | William Clinton | NICKNAME | 0.95
+PERSON | Will Clinton | Billy Clinton | NICKNAME | 0.95
+PERSON | Billy Clinton | William Jefferson Clinton | NICKNAME | 0.84
+PERSON | Sasha Ivanov | Aleksandr Ivanov | NICKNAME | 0.95
+PERSON | Katya Petrova | Yekaterina Petrova | NICKNAME | 0.95
+PERSON | Pepe Martinez | Jose Martinez | NICKNAME | 0.95
+PERSON | Paco Lopez | Francisco Lopez | NICKNAME | 0.95
+PERSON | Bob Mugabe | Robert Mugabe | NICKNAME | 0.95
+PERSON | John Perez | Juan Perez | NICKNAME | 0.90
+PERSON | Dr. William Smith | William Smith | EXACT | 0.99
+PERSON | Mr John Smith Jr | John Smith | EXACT | 0.99
+PERSON | Sheikh Ahmed Yassin | Ahmad Yasin | TRANSLITERATION | 0.95
+PERSON | Hajji Bill Smith | William Smith | NICKNAME | 0.95
+PERSON | Gen. Qasem Soleimani | Qassem Suleimani | TRANSLITERATION | 0.95
+PERSON | J. Smith | John Smith | INITIAL | 0.84
+
+# --- Multiple languages and scripts
+PERSON | Yuri Chaika | Юрий Чайка | TRANSLITERATION | 0.95
+PERSON | Vladimir Putin | Владимир Путин | EXACT | 0.99
+PERSON | Владимир Путин | Vladimir Putin | EXACT | 0.99
+PERSON | Volodymyr Zelensky | Володимир Зеленський | TRANSLITERATION | 0.95
+PERSON | Xi Jinping | 习近平 | TRANSLITERATION | 0.95
+PERSON | Georgios Papadopoulos | Γεώργιος Παπαδόπουλος | EXACT | 0.99
+PERSON | Abd al-Rashid | عبد الرشيد | TRANSLITERATION | 0.95
+PERSON | Abdul Rasheed | عبد الرشيد | TRANSLITERATION | 0.95
+PERSON | Mohammed Salman | محمد سلمان | TRANSLITERATION | 0.95
+# A family name outside the dictionary still aligns by its consonants.
+PERSON | Mohammed Zubaydi | محمد زبيدي | TRANSLITERATION | 0.90
+
+# --- Semantic similarity for organisations: Eagles Pharma Inc -> Eagle Drugs Co.
+ORGANIZATION | Eagles Pharma Inc | Eagle Drugs Co. | SEMANTIC | 0.90
+ORGANIZATION | Eagle Pharmaceuticals, Inc. | Eagle Drugs, Co. | SEMANTIC | 0.90
+ORGANIZATION | Aguila Farmaceutica S.A. | Aguila Pharma Ltd | SEMANTIC | 0.90
+ORGANIZATION | Volga Commerce Ltd | Volga Trading LLC | SEMANTIC | 0.90
+ORGANIZATION | Delta Asia Bank | Banco Delta Asia | SEMANTIC | 0.95
+ORGANIZATION | Red Star Maritime Company | Red Star Shipping Co | SEMANTIC | 0.95
+ORGANIZATION | Iran Airlines | Iran Air | SEMANTIC | 0.95
+ORGANIZATION | Volga Bank | Волга Банк | EXACT | 0.99
+ORGANIZATION | Huawei Technology Company Limited | Huawei Technologies Co., Ltd. | TRANSLITERATION | 0.95
+ORGANIZATION | Rosoboronexport | ОАО Рособоронэкспорт | TRANSLITERATION | 0.95
+ORGANIZATION | Al-Qaida | Al Qaeda | TRANSLITERATION | 0.95
+ORGANIZATION | Hizballah | Hezbollah | TRANSLITERATION | 0.95
+ORGANIZATION | Melli Bank Iran | Bank Melli Iran | EXACT | 0.99
+ORGANIZATION | Acme Trading S.A. de C.V. | Acme Trading | EXACT | 0.99

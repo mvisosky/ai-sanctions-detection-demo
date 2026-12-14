@@ -31,6 +31,27 @@ sanctions:
     uri: ${OPENSEARCH_URI:${OPENSEARCH_URL:http://localhost:9200}}
     url: ${OPENSEARCH_URI:${OPENSEARCH_URL:http://localhost:9200}}
     live-alias: sanctions_entities_live
+  matching:
+    # Name-matching channels added on top of the orthographic formula. All default to on.
+    channels:
+      transliteration: ${SANCTIONS_MATCHING_TRANSLITERATION:true}
+      nickname: ${SANCTIONS_MATCHING_NICKNAME:true}
+      semantic: ${SANCTIONS_MATCHING_SEMANTIC:true}
+      phonetic: ${SANCTIONS_MATCHING_PHONETIC:true}
+      fuzzy: ${SANCTIONS_MATCHING_FUZZY:true}
+    # Ceiling for a name score with no exactly or closely matched distinctive word. With entity-type
+    # alignment (+0.04) it lands exactly on the default 0.88 match threshold.
+    soft-only-cap: ${SANCTIONS_MATCHING_SOFT_ONLY_CAP:0.84}
+    semantic:
+      embedding:
+        # Optional local ONNX model for multilingual semantic matching of organisation names.
+        # Empty disables it. Must be the same model file the ETL job used to build the index.
+        model-path: ${SANCTIONS_MATCHING_SEMANTIC_EMBEDDING_MODEL_PATH:}
+        tokenizer-path: ${SANCTIONS_MATCHING_SEMANTIC_EMBEDDING_TOKENIZER_PATH:}
+        model-id: ${SANCTIONS_MATCHING_SEMANTIC_EMBEDDING_MODEL_ID:}
+        cosine-floor: ${SANCTIONS_MATCHING_SEMANTIC_EMBEDDING_COSINE_FLOOR:0.80}
+        cosine-full: ${SANCTIONS_MATCHING_SEMANTIC_EMBEDDING_COSINE_FULL:0.92}
+        anchored-cap: ${SANCTIONS_MATCHING_SEMANTIC_EMBEDDING_ANCHORED_CAP:0.90}
   gemini:
     api-key: ${GEMINI_API_KEY:}
     model-name: ${GEMINI_MODEL_NAME:gemini-4-hydrogen}

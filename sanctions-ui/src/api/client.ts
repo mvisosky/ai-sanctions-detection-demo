@@ -15,6 +15,7 @@ import type {
   ManualScreeningPayload,
   ManualScreeningResult,
   MerchantPolicyConfig,
+  NameMatchChannel,
   PricingTier,
   ProgramTier,
   SelfSignupRequest,
@@ -73,6 +74,34 @@ function normalizeProgramTier(raw: unknown): ProgramTier {
     return val;
   }
   return 'TIER_2_STANDARD';
+}
+
+function normalizeNameMatchChannel(raw: unknown): NameMatchChannel {
+  const val = String(raw || '').toUpperCase();
+  const valid: NameMatchChannel[] = [
+    'EXACT',
+    'TRANSLITERATION',
+    'NICKNAME',
+    'SEMANTIC',
+    'PHONETIC',
+    'FUZZY',
+    'INITIAL',
+  ];
+  return (valid as string[]).includes(val) ? (val as NameMatchChannel) : 'FUZZY';
+}
+
+/** Turns Stage 2 name evidence into short phrases; exact word matches are left out as self-evident. */
+export function describeNameEvidence(raw: unknown): string[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return raw
+    .filter((ev: any) => ev && normalizeNameMatchChannel(ev.channel) !== 'EXACT')
+    .map((ev: any) => {
+      const detail = String(ev.detail ?? '').trim();
+      const reason = detail || normalizeNameMatchChannel(ev.channel).toLowerCase();
+      return `${String(ev.queryToken ?? '')} ≈ ${String(ev.candidateToken ?? '')} (${reason})`;
+    });
 }
 
 function normalizeTransshipmentRisk(raw: unknown): TransshipmentRisk {
@@ -164,6 +193,7 @@ function mapAlertWorkQueueItemToCase(item: Record<string, any>): ComplianceCase 
       corroboratedWeakAlias: false,
       matchedAlias: String(summary.matchedCaption || canonicalId),
       adjustments: [],
+      nameEvidence: [],
     },
     triageRun: {
       runId: String(item.latestTriageRunId || 'pending'),
@@ -262,7 +292,16 @@ function mapCaseDetailResponseToCase(detail: Record<string, any>): ComplianceCas
             code: String(adj.code || 'DELTA'),
             label: String(adj.code || 'Adjustment').replace(/_/g, ' '),
             delta: Number(adj.delta ?? 0),
-            reason: String(adj.explanation || adj.reason || ''),
+            reason: String(adj.explanation || adj.detail || adj.reason || ''),
+          }))
+        : [],
+      nameEvidence: Array.isArray(topCandidate.nameEvidence)
+        ? topCandidate.nameEvidence.map((ev: any) => ({
+            queryToken: String(ev.queryToken ?? ''),
+            candidateToken: String(ev.candidateToken ?? ''),
+            channel: normalizeNameMatchChannel(ev.channel),
+            similarity: Number(ev.similarity ?? 0),
+            detail: String(ev.detail ?? ''),
           }))
         : [],
     };
@@ -731,6 +770,7 @@ class SanctionsApiClient {
                 finalScore: (payload.vesselImo || '').includes('9321483') ? 1.0 : 0.94,
                 matchedAlias: payload.partyName,
                 datasets: ['us_ofac_sdn', 'eu_fsf'],
+                matchReasons: [],
               },
             ],
           };
@@ -778,6 +818,7 @@ class SanctionsApiClient {
               finalScore: Number(c.finalScore ?? 0),
               matchedAlias: String(c.matchedAlias || strongNames[0] || ''),
               datasets: programs,
+              matchReasons: describeNameEvidence(c.nameEvidence),
             };
           }),
         };

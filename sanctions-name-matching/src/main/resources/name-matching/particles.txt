@@ -1,0 +1,72 @@
+# Connecting words inside names. They are kept but weigh very little, so "Osama bin Laden" and
+# "Osama Laden", or "Bank of Iran" and "Iran Bank", still align.
+#
+# Format: one entry per line. The Arabic definite article (al-, el-, ul-) is not listed here: the
+# analyzer drops it entirely.
+
+# Arabic and Turkic patronymic markers
+bin
+ibn
+ben
+bint
+binti
+binte
+bent
+ould
+wuld
+walad
+oglu
+ogly
+oghlu
+ogli
+kyzy
+gyzy
+qizi
+uulu
+uly
+kizi
+wa
+fi
+lil
+
+# Romance
+de
+del
+della
+dello
+di
+da
+das
+do
+dos
+du
+des
+la
+le
+les
+los
+las
+y
+et
+dit
+
+# Germanic and Nordic
+van
+von
+der
+den
+ter
+ten
+te
+zu
+zur
+af
+av
+und
+
+# English connectors in organisation names
+of
+the
+and
+for
+in

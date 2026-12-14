@@ -4,11 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.sanctions.domain.screening.SanctionedEntityDocument;
 import com.sanctions.etl.opensearch.DeltaWhitelistInvalidator;
 import com.sanctions.etl.opensearch.OpenSearchClientFactory;
 import com.sanctions.etl.opensearch.OpenSearchIndexLifecycleService;
 import com.sanctions.etl.opensearch.OpenSearchIndexSchemaFactory;
+import com.sanctions.etl.transform.IndexableEntity;
 import com.sanctions.etljob.SanctionsEtlJobRunner.JobExecutionResult;
 import com.sanctions.etljob.SanctionsEtlJobRunner.JobParameters;
 import com.sanctions.persistence.version.EntityHashEntry;
@@ -193,7 +193,7 @@ class SanctionsEtlJobRunnerTest {
         }
 
         @Override
-        public long bulkIndexDocuments(String physicalIndexName, List<SanctionedEntityDocument> documents) {
+        public long bulkIndexDocuments(String physicalIndexName, List<IndexableEntity> documents) {
             return documents.size();
         }
 

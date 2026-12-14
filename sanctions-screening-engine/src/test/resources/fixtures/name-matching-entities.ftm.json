@@ -1,0 +1,12 @@
+{"id":"nm-person-jesus","caption":"Jesus Garcia","schema":"Person","datasets":["us_ofac_sdn"],"properties":{"name":["Jesus Garcia"],"country":["mx"],"topics":["sanction"]}}
+{"id":"nm-person-jesus-other","caption":"Jesus Hernandez","schema":"Person","datasets":["us_ofac_sdn"],"properties":{"name":["Jesus Hernandez"],"country":["mx"],"topics":["sanction"]}}
+{"id":"nm-person-rashid","caption":"Abd al-Rashid","schema":"Person","datasets":["un_sc_sanctions"],"properties":{"name":["Abd al-Rashid"],"country":["sy"],"topics":["sanction"]}}
+{"id":"nm-person-rahman","caption":"Abd al-Rahman","schema":"Person","datasets":["un_sc_sanctions"],"properties":{"name":["Abd al-Rahman"],"country":["sy"],"topics":["sanction"]}}
+{"id":"nm-person-william","caption":"William Clinton","schema":"Person","datasets":["us_ofac_sdn"],"properties":{"name":["William Clinton"],"weakAlias":["Slick"],"country":["us"],"topics":["sanction"]}}
+{"id":"nm-person-william-other","caption":"William Jones","schema":"Person","datasets":["us_ofac_sdn"],"properties":{"name":["William Jones"],"country":["gb"],"topics":["sanction"]}}
+{"id":"nm-person-weak-only","caption":"Aleksandr Petrovich Ivanov","schema":"Person","datasets":["eu_fsf"],"properties":{"name":["Aleksandr Petrovich Ivanov"],"weakAlias":["Billy Clinton"],"country":["ru"],"topics":["sanction"]}}
+{"id":"nm-person-chaika","caption":"Юрий Чайка","schema":"Person","datasets":["eu_fsf"],"properties":{"name":["Юрий Чайка"],"country":["ru"],"topics":["sanction"]}}
+{"id":"nm-company-eagle","caption":"Eagle Drugs Co.","schema":"Company","datasets":["us_ofac_sdn"],"properties":{"name":["Eagle Drugs Co."],"country":["ru"],"topics":["sanction"]}}
+{"id":"nm-company-falcon","caption":"Falcon Construction LLC","schema":"Company","datasets":["us_ofac_sdn"],"properties":{"name":["Falcon Construction LLC"],"country":["ru"],"topics":["sanction"]}}
+{"id":"nm-company-delisted","caption":"Eagle Pharma Holdings Ltd","schema":"Company","datasets":["us_ofac_sdn"],"properties":{"name":["Eagle Pharma Holdings Ltd"],"country":["cy"]}}
+{"id":"nm-sanction-delisted","schema":"Sanction","datasets":["us_ofac_sdn"],"properties":{"entity":["nm-company-delisted"],"program":["UKRAINE-EO13662"],"endDate":["2025-06-01"],"status":["delisted"]}}

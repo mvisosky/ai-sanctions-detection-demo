@@ -67,7 +67,7 @@ flowchart TB
 
     OPENSANC -->|"NDJSON Stream"| ETLJOB
     ETLJOB <-->|"Pass 1 Write / Pass 2 Prefix Join"| ROCKS
-    ETLJOB -->|"Bulk Index, 5 Canaries, Atomic Alias Swap"| OS
+    ETLJOB -->|"Bulk Index, 8 Canaries, Atomic Alias Swap"| OS
     ETLJOB -->|"Versions, Content Hashes, Ownership Edges, Delta Whitelist Invalidation"| PG
 ```
 
@@ -113,7 +113,7 @@ sequenceDiagram
 | Store | Lifespan & Role | What Is Populated | Consumed By |
 | :--- | :--- | :--- | :--- |
 | **Embedded RocksDB** | **Ephemeral per ETL run** (temporary directory opened in `try-with-resources` and deleted after Pass 2). Enables bounded-memory graph joins for FollowTheMoney edge records. | 4 LZ4-compressed column families keyed by `targetEntityId\0edgeId`: `cf_sanctions`, `cf_identifications`, `cf_ownership`, `cf_directorships`. | `sanctions-etl-job` Pass 2 only (never accessed by `sanctions-api-app`). |
-| **OpenSearch 2.19** | **Persistent blue/green search store** for sub-35 ms fuzzy, phonetic, ICU-transliterated, and exact-ID candidate recall. | Versioned physical index `sanctions_entities_<dataset_version_id>` (`strong_names` + `.phonetic`/`.ngram`/`.keyword`, `weak_aliases` with `index: false`, `legal_forms`, `countries`, `birth_years`, `id_numbers`, `program_tier`, `content_hash`) behind the atomic `sanctions_entities_live` alias. | `sanctions-screening-engine` (Stage 1 recall, `size: 75`) and `sanctions-triage-agent` (`get_sanction_entity`). |
+| **OpenSearch 2.19** | **Persistent blue/green search store** for sub-35 ms fuzzy, phonetic, ICU-transliterated, and exact-ID candidate recall. | Versioned physical index `sanctions_entities_<dataset_version_id>` (`strong_names` + `.phonetic`/`.ngram`/`.keyword`, `weak_aliases` with `index: false`, `legal_forms`, `countries`, `birth_years`, `id_numbers`, `program_tier`, `content_hash`, plus derived `name_variants`, `name_keys`, `name_phonetic_keys`, `name_ruleset`, `name_vectors`) behind the atomic `sanctions_entities_live` alias. | `sanctions-screening-engine` (Stage 1 recall, `size: 75`) and `sanctions-triage-agent` (`get_sanction_entity`). |
 | **PostgreSQL 17** | **System of record** for dataset versions, delta diffing, OFAC 50% Rule ownership graphs, multi-tenant operational state (RLS), and 10-year immutable audit trails. | **During ETL:** `sanction_dataset_versions`, `sanction_entity_hashes`, `sanction_ownership_edges`, and invalidations on `merchant_customer_whitelist`.<br>**During Online Runtime:** `merchants`, `connector_installations`, `merchant_policy_configs`, `webhook_outbox`, `alert_work_queue`, `rfi_requests`, billing/OIDC/API keys, and append-only partitioned audit tables (`screening_events`, `triage_agent_runs`, `case_dispositions`, `platform_admin_audit_events`). | `sanctions-api-app`, `sanctions-screening-engine` (whitelist & 50% ownership), `sanctions-triage-agent` (merchant context & audit logs), and `sanctions-etl-job` (delta diffing). |
 
 **When each store is populated:**
@@ -121,7 +121,7 @@ sequenceDiagram
    - **Startup & Staging:** Parses `index.json` -> registers `STAGING` row in PostgreSQL `sanction_dataset_versions` and creates physical OpenSearch index `sanctions_entities_<ver>` (`refresh_interval: -1`, `replicas: 0`).
    - **Pass 1 (RocksDB only):** Streams edge lines (`Sanction`, `Identification`, `Ownership`, `Directorship`) into RocksDB column families; neither OpenSearch nor PostgreSQL is written yet.
    - **Pass 2 (RocksDB -> OpenSearch + PostgreSQL):** Streams target entities (`Person`, `Company`, `Organization`, `LegalEntity`, `Vessel`), prefix-joins RocksDB edges, bulk-indexes 2,000-doc batches into OpenSearch, and batch-writes `sanction_entity_hashes` and `sanction_ownership_edges` into PostgreSQL. RocksDB is then closed and deleted.
-   - **Finalize, Canary Gate & Atomic Swap:** Restores OpenSearch `refresh_interval: 1s` + `_forcemerge?max_num_segments=1`, runs 5 canary smoke queries (aborting and marking `FAILED` in PostgreSQL if any fails), swaps `sanctions_entities_live`, then transactionally activates the new version (retiring the prior `ACTIVE` version), diffs `sanction_entity_hashes`, binds platform-admin RLS, and invalidates changed `merchant_customer_whitelist` rows.
+   - **Finalize, Canary Gate & Atomic Swap:** Restores OpenSearch `refresh_interval: 1s` + `_forcemerge?max_num_segments=1`, runs 8 canary smoke queries (aborting and marking `FAILED` in PostgreSQL if any fails), swaps `sanctions_entities_live`, then transactionally activates the new version (retiring the prior `ACTIVE` version), diffs `sanction_entity_hashes`, binds platform-admin RLS, and invalidates changed `merchant_customer_whitelist` rows.
 2. **Online Screening & Triage (`sanctions-api-app`):**
    - **Webhook Ingress:** HMAC-verified payloads are persisted to PostgreSQL `webhook_outbox` (`200 OK` returned immediately).
    - **Screening:** `OutboxScreeningWorker` claims rows via `FOR UPDATE SKIP LOCKED` -> checks local MaxMind MMDB & sanctioned territories (Stage 0) -> queries OpenSearch `sanctions_entities_live` (Stage 1) -> scores deterministically in Java 25 against PostgreSQL `merchant_customer_whitelist` & `sanction_ownership_edges` (Stage 2) -> appends immutable row to `screening_events`.
@@ -169,10 +169,11 @@ flowchart TD
 | Module | Responsibility |
 | :--- | :--- |
 | `sanctions-domain` | Pure Java 25 records, value objects, enums, and SPI port contracts (`KeyManagementPort`, `IpGeoPort`, `CorporateRegistryPort`, `FulfillmentHoldPort`, `WhitelistPort`). |
+| `sanctions-name-matching` | Shared multilingual name-matching library used identically by the ETL (index keys) and the screening engine (query keys and scoring): script-aware romanization (BGN for Cyrillic, pinyin, Greek), spelling-variant folding, Double Metaphone + Daitch-Mokotoff phonetic keys with cross-language respellings, curated lexicons (nicknames/cognates, honorifics, particles, legal forms, business concepts), token-alignment scoring with per-word evidence, and an optional local ONNX embedding adapter. See [Name Matching](#name-matching). |
 | `sanctions-persistence` | Flyway `V001`–`V011` migrations, monthly range-partitioned append-only audit tables (`screening_events`, `triage_agent_runs`, `case_dispositions`, `platform_admin_audit_events`) protected by `prevent_audit_mutation()` triggers (`42501`) and `REVOKE`, PostgreSQL RLS, `LocalDevKeyManagementAdapter` (`AES-256-GCM` envelope encryption), and Spring `JdbcClient` repositories. |
-| `sanctions-etl-indexer` | Two-pass FollowTheMoney streaming NDJSON ingestion (`MappingIterator`) + embedded RocksDB side tables (`cf_sanctions`, `cf_identifications`, `cf_ownership`, `cf_directorships`), ICU4J `Any-Latin; Latin-ASCII` transliteration, corporate designator stripping, `strong_names` vs `weak_aliases` separation, OpenSearch strict schema (`icu_folding`, `double_metaphone`, `edge_ngram`/`ngram`), 5 canary checks, atomic `_aliases` swap, and delta whitelist invalidation. |
+| `sanctions-etl-indexer` | Two-pass FollowTheMoney streaming NDJSON ingestion (`MappingIterator`) + embedded RocksDB side tables (`cf_sanctions`, `cf_identifications`, `cf_ownership`, `cf_directorships`), ICU4J `Any-Latin; Latin-ASCII` transliteration, corporate designator stripping, `strong_names` vs `weak_aliases` separation, derived name-search fields built from strong names only (`name_variants`, `name_keys`, `name_phonetic_keys`, `name_vectors`), OpenSearch strict schema (`icu_folding`, `double_metaphone`, `ngram`, nested `knn_vector`), 8 canary checks, atomic `_aliases` swap, and delta whitelist invalidation. |
 | `sanctions-etl-job` | Standalone Spring Boot CLI runner (`--manifest-path`, `--ftm-path`, `--dry-run`, `--skip-db`) isolating ETL I/O from latency-critical screening pods; orchestrates two-pass RocksDB ingestion, OpenSearch canary checks & atomic alias swap, PostgreSQL dataset version registration, ownership-edge capture, and RLS-bound delta whitelist invalidation. |
-| `sanctions-screening-engine` | Stage 0 local MaxMind MMDB IP geo & sanctioned-territory blocker (`Crimea`, `Donetsk`, `Luhansk`, `IR`, `KP`, `CU`) + Tier-1 transshipment hub detector (`AE`, `TR`, `KZ`, `HK`, `AM`, `KG`); Stage 1 OpenSearch recall (`size: 75`); Stage 2 Java 25 `DeterministicScoringEngine` (Hard Unique ID `1.00`, weighted JW/TSR/DoubleMetaphone, contextual deltas, corroborated `weakAlias` `0.86` floor). |
+| `sanctions-screening-engine` | Stage 0 local MaxMind MMDB IP geo & sanctioned-territory blocker (`Crimea`, `Donetsk`, `Luhansk`, `IR`, `KP`, `CU`) + Tier-1 transshipment hub detector (`AE`, `TR`, `KZ`, `HK`, `AM`, `KG`); Stage 1 OpenSearch recall (`size: 75`, expanded with romanization variants, name keys, phonetic keys, n-grams and optional vector search); Stage 2 Java 25 `DeterministicScoringEngine` (Hard Unique ID `1.00`, name score = best of weighted JW/TSR/DoubleMetaphone and token alignment, contextual deltas, corroborated `weakAlias` `0.86` floor, per-word match evidence). |
 | `sanctions-triage-agent` | Fail-closed LangGraph4j `StateGraph`, Java 25 `StructuredTaskScope` (10s deadline) parallel enrichment gateway, LangChain4j Gemini `@AiService` (`gemini-4-hydrogen`, JSON Schema Structured Outputs, SHA-256 prompt registry, `<untrusted_buyer_data>` isolation), deterministic Jackson/JsonPath `CitationVerifier`, pure deterministic `PolicyGate` (`RULE_00`–`RULE_99`), parameterized JUnit 5 adversarial guardrail suite (`ADV-01`–`ADV-10`), and `@Tag("llm-eval")` nightly harness. |
 | `sanctions-connectors/connector-shopify` | Raw-body `OncePerRequestFilter` HMAC-SHA256 verification (`401`), App Bridge v4 JWT validation, GraphQL `fulfillmentOrderHold` (`handle: "sanctions-check-v1"`) & `fulfillmentOrderReleaseHold`, Shopify Flow trigger, GDPR webhooks (preserving OFAC 10-year recordkeeping under 31 CFR § 501.601 / GDPR Art. 17(3)(b)), and Shopify Billing API recurring + idempotent usage overages. |
 | `sanctions-connectors/connector-shipping` | Phase 2 SPI adapters & webhook parsers for ShipStation, EasyPost, WooCommerce, BigCommerce, Zapier, and Make. |
@@ -182,9 +183,71 @@ flowchart TD
 
 ---
 
+## Name Matching
+
+A screened name is compared with listed names through several channels. The Stage 2 name score is the higher of the original weighted formula (`0.45·JW + 0.35·TSR + 0.20·DoubleMetaphone`) and a word-by-word alignment in which each pair of words scores by its strongest channel:
+
+| Channel | Example | Word similarity | How it works |
+| :--- | :--- | :--- | :--- |
+| `EXACT` | Clinton = Clinton | 1.00 | Same word after case, diacritic and punctuation folding. |
+| `TRANSLITERATION` | Abdul Rasheed ≈ Abd al-Rashid, Yuri Chaika ≈ Юрий Чайка | 0.96 | Script-aware romanization (BGN for Cyrillic), spelling-variant folding (`ee`/`i`, `y`/`i`/`j`, `w`/`v`, `kh`/`h`, `abdul`/`abd al`), word stems, and listed romanizations in the lexicon. |
+| `NICKNAME` | William ≈ Will ≈ Bill ≈ Billy | 0.92 (cognates such as Juan/John 0.86) | Curated name classes; people only. |
+| `SEMANTIC` | Eagles Pharma Inc ≈ Eagle Drugs Co. | 0.90 | Multilingual business-concept dictionary (pharma = drugs = farmacéutica = фармацевтика); organisations only. Optionally a local multilingual embedding model. |
+| `PHONETIC` | Jesus ≈ Heyzeus ≈ Haezoos | 0.88 | Double Metaphone and Daitch-Mokotoff keys, also computed under other languages' letter values (Spanish `j` = `h`). |
+| `FUZZY` | Clintn ≈ Clinton | Jaro-Winkler, max 0.95 | Jaro-Winkler ≥ 0.88 and within 1 edit (words up to 5 letters) or 2 edits. |
+
+Titles (`Dr`, `Sheikh`, `Jr`) and legal forms (`Inc`, `Co`, `GmbH`, `OOO`, `S.A. de C.V.`) are ignored; particles (`bin`, `de`, `van`) and middle names weigh little; generic business words weigh half as much as the distinctive words of a company name. Every match records which words aligned and why (`nameEvidence`), shown on the case screen and stored in the immutable `screening_events` breakdown together with the ruleset version (`nameMatchingRuleset`).
+
+**Guards against over-matching**
+
+- A name score in which no distinctive word matched exactly, as a spelling variant, or by a strong fuzzy match is capped at `0.84`. Together with entity-type alignment (`+0.04`) that lands exactly on the default `0.88` threshold, so a pure sound-alike or nickname-only match holds an order only when nothing counts against it (a domestic non-nexus address, for example, brings it below).
+- A different family name or a different distinctive company word is never outweighed: "Bill Smith" does not match "William Jones", and "Eagle Pharma" does not match "Falcon Drugs".
+- `weak_aliases` take no part: no variant, key or vector is derived from them, and none of the channels above applies to them.
+
+**Where the knowledge lives**
+
+The dictionaries are plain text under `sanctions-name-matching/src/main/resources/name-matching/` (`given-names.txt`, `honorifics.txt`, `particles.txt`, `legal-forms.txt`, `business-concepts.txt`), one reviewable entry per line, in any script. After changing them or the folding rules, bump `NameMatchingRuleset.VERSION` and re-run the ETL: index keys and query keys only line up under the same ruleset, and the screening engine falls back to the original recall clause while the live index was built by a different one.
+
+**Configuration** (`sanctions.matching.*`, all channels on by default)
+
+| Property | Default | Meaning |
+| :--- | :--- | :--- |
+| `channels.transliteration` / `nickname` / `semantic` / `phonetic` / `fuzzy` | `true` | Switch a channel off, for example to compare alert volume. |
+| `soft-only-cap` | `0.84` | Ceiling for a name score with no anchored distinctive word. |
+| `semantic.embedding.model-path` | empty | Local ONNX model for multilingual semantic matching of organisation names; empty disables it. |
+| `semantic.embedding.cosine-floor` / `cosine-full` / `anchored-cap` | `0.80` / `0.92` / `0.90` | Cosine at which an embedding match starts to count, reaches its cap, and the cap when a distinctive word also matches. |
+
+**Optional: multilingual embedding model**
+
+The dictionary covers the listed business terms. For synonyms and translations it does not list ("Bank of Russia" ≈ "Банк России" ≈ "Banque de Russie"), organisation names can also be compared by a sentence-embedding model that runs inside the JVM; no name is sent to any service.
+
+```powershell
+# Download paraphrase-multilingual-MiniLM-L12-v2 (about 118 MB, checksum-verified) into models/
+docker compose run --rm devcontainer sh scripts/fetch-embedding-model.sh
+```
+
+Then set the two variables the script prints (`SANCTIONS_MATCHING_SEMANTIC_EMBEDDING_MODEL_PATH`, `..._MODEL_ID`) for **both** the ETL job and the API, and re-run the ETL so name vectors are written. The ETL and the API must use the same model file. The thresholds were calibrated on the pairs in `OnnxNameEmbeddingModelTest`: different organisations scored at most 0.75, synonym and translation pairs mostly 0.85 to 0.98. The model does not reliably translate a distinctive word ("Eagle" / "Aigle" scored 0.52), and an embedding match with no distinctive word in common is capped like any other soft-only match.
+
+**Verifying name matching**
+
+```powershell
+# Library, ETL and engine unit tests (golden pairs, negative controls, scoring, recall query shape)
+docker compose run --rm devcontainer mvn test -B -pl sanctions-name-matching,sanctions-etl-indexer,sanctions-screening-engine,sanctions-etl-job -am '-Dsurefire.failIfNoSpecifiedTests=false'
+
+# End to end against a real OpenSearch 2.19 container: ETL schema, bulk index, 8 canaries, recall, scoring
+docker compose run --rm devcontainer mvn test -B -pl sanctions-screening-engine -am '-Dtest=NameMatchingRecallIT' '-Dsurefire.failIfNoSpecifiedTests=false'
+
+# Real embedding model (after fetching it)
+docker compose run --rm devcontainer mvn test -B -pl sanctions-name-matching -am '-Dtest=OnnxNameEmbeddingModelTest' '-Dsurefire.failIfNoSpecifiedTests=false' '-Dsanctions.embedding.model-path=/workspace/models/paraphrase-multilingual-MiniLM-L12-v2/model.onnx'
+```
+
+To try it in the UI, ingest `sanctions-screening-engine/src/test/resources/fixtures/name-matching-entities.ftm.json` (with any manifest, see Quick Start step 5) and screen `Heyzeus Garcia`, `Abdul Rasheed`, `Billy Clinton`, `Yuri Chaika` as persons and `Eagles Pharma Inc` as a company.
+
+---
+
 ## Quick Start (Java 25 + Maven Devcontainer)
 
-### 1. Build & Run Full Backend Test Suite (12 Maven Modules)
+### 1. Build & Run Full Backend Test Suite (13 Maven Modules)
 ```bash
 docker compose build devcontainer
 docker compose run --rm devcontainer mvn test -B
@@ -207,7 +270,7 @@ docker compose up -d postgres opensearch dex
 ```
 
 ### 5. Ingest an OpenSanctions FollowTheMoney Dataset
-The standalone `sanctions-etl-job` CLI streams `entities.ftm.json` via embedded RocksDB (two-pass, memory-bounded), builds a versioned physical OpenSearch index (`sanctions_entities_<dataset_version_id>`), runs 5 canary smoke queries, atomically swaps the `sanctions_entities_live` alias, registers the snapshot in PostgreSQL (`sanction_dataset_versions`, `sanction_entity_hashes`, `sanction_ownership_edges`), and invalidates affected `merchant_customer_whitelist` rows via content-hash delta diffing.
+The standalone `sanctions-etl-job` CLI streams `entities.ftm.json` via embedded RocksDB (two-pass, memory-bounded), builds a versioned physical OpenSearch index (`sanctions_entities_<dataset_version_id>`), runs 8 canary smoke queries, atomically swaps the `sanctions_entities_live` alias, registers the snapshot in PostgreSQL (`sanction_dataset_versions`, `sanction_entity_hashes`, `sanction_ownership_edges`), and invalidates affected `merchant_customer_whitelist` rows via content-hash delta diffing.
 
 1. **Download the OpenSanctions manifest and FtM NDJSON** *(commercial use requires an OpenSanctions license; for a quick local smoke test you can use `sanctions-etl-indexer/src/test/resources/fixtures/sample-index.json` and `sample-entities.ftm.json`)*:
 ```powershell

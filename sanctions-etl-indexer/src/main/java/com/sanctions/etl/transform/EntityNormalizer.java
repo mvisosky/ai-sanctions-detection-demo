@@ -86,16 +86,7 @@ public class EntityNormalizer {
         LinkedHashSet<String> strongNames = new LinkedHashSet<>();
         LinkedHashSet<String> weakAliases = new LinkedHashSet<>();
 
-        // Collect strong names strictly from caption, name, alias, previousName
-        List<String> rawStrongNames = new ArrayList<>();
-        if (entity.caption() != null && !entity.caption().isBlank()) {
-            rawStrongNames.add(entity.caption());
-        }
-        rawStrongNames.addAll(entity.propertyValues("name"));
-        rawStrongNames.addAll(entity.propertyValues("alias"));
-        rawStrongNames.addAll(entity.propertyValues("previousName"));
-
-        for (String raw : rawStrongNames) {
+        for (String raw : rawStrongNames(entity)) {
             String transliterated = transliterateAndClean(raw);
             if (transliterated.isEmpty()) {
                 continue;
@@ -256,6 +247,22 @@ public class EntityNormalizer {
                 idNumbersList,
                 sanctionProgramsList
         );
+    }
+
+    /**
+     * The raw strong names of an entity, in source order: caption, {@code name}, {@code alias},
+     * {@code previousName}. {@code weakAlias} is never included. This is the single definition of
+     * "strong name source" shared by normalization and by derived search-field generation.
+     */
+    public static List<String> rawStrongNames(FtMEntityRecord entity) {
+        List<String> rawStrongNames = new ArrayList<>();
+        if (entity.caption() != null && !entity.caption().isBlank()) {
+            rawStrongNames.add(entity.caption());
+        }
+        rawStrongNames.addAll(entity.propertyValues("name"));
+        rawStrongNames.addAll(entity.propertyValues("alias"));
+        rawStrongNames.addAll(entity.propertyValues("previousName"));
+        return rawStrongNames;
     }
 
     /**

@@ -21,6 +21,7 @@
 
     <modules>
         <module>sanctions-domain</module>
+        <module>sanctions-name-matching</module>
         <module>sanctions-persistence</module>
         <module>sanctions-etl-indexer</module>
         <module>sanctions-screening-engine</module>
@@ -35,6 +36,7 @@
         <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <langchain4j.version>1.24.1</langchain4j.version>
+        <langchain4j-embeddings.version>1.24.1-beta34</langchain4j-embeddings.version>
         <langgraph4j.version>1.6.1</langgraph4j.version>
         <opensearch-java.version>2.22.0</opensearch-java.version>
         <rocksdb.version>9.10.0</rocksdb.version>
@@ -79,6 +81,11 @@
             </dependency>
             <dependency>
                 <groupId>com.sanctions</groupId>
+                <artifactId>sanctions-name-matching</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.sanctions</groupId>
                 <artifactId>sanctions-persistence</artifactId>
                 <version>${project.version}</version>
             </dependency>
@@ -114,6 +121,11 @@
             </dependency>
 
             <!-- External Libraries -->
+            <dependency>
+                <groupId>dev.langchain4j</groupId>
+                <artifactId>langchain4j-embeddings</artifactId>
+                <version>${langchain4j-embeddings.version}</version>
+            </dependency>
             <dependency>
                 <groupId>org.opensearch.client</groupId>
                 <artifactId>opensearch-java</artifactId>

@@ -17,8 +17,11 @@ This repository implements a **multi-tenant, plugin-first, AI-assisted Sanctions
 ### Standard Verification Commands
 
 ```powershell
-# Full 12-module backend unit + adversarial guardrail suite
+# Full 13-module backend unit + adversarial guardrail suite
 docker compose run --rm devcontainer mvn test -B
+
+# Real OpenSearch 2.19 Testcontainers IT (ETL schema, bulk index, 8 canaries, Stage 1 recall, Stage 2 name matching)
+docker compose run --rm devcontainer mvn test -B -pl sanctions-screening-engine -am '-Dtest=NameMatchingRecallIT' '-Dsurefire.failIfNoSpecifiedTests=false'
 
 # PostgreSQL 17 Testcontainers IT (Flyway V001–V011, partitioning, 42501 immutability, RLS, SKIP LOCKED)
 docker compose run --rm devcontainer mvn test -B -pl sanctions-persistence -am '-Dtest=AuditImmutabilityAndPartitionIT' '-Dsurefire.failIfNoSpecifiedTests=false'
@@ -36,10 +39,11 @@ docker compose run --rm -e GEMINI_API_KEY devcontainer mvn test -B -pl sanctions
 
 | Module | Allowed Dependencies & Strict Boundaries |
 | :--- | :--- |
-| `sanctions-domain` | **Zero Spring / JDBC / HTTP / LLM dependencies.** Pure Java 25 `record`s, enums, value objects, and SPI interfaces (`KeyManagementPort`, `IpGeoPort`, `CorporateRegistryPort`, `FulfillmentHoldPort`, `WhitelistPort`). Records stored in `TriageAgentState` **must** implement `java.io.Serializable` for LangGraph4j state cloning. |
+| `sanctions-domain` | **Zero Spring / JDBC / HTTP / LLM dependencies.** Pure Java 25 `record`s, enums, value objects, and SPI interfaces (`KeyManagementPort`, `IpGeoPort`, `CorporateRegistryPort`, `FulfillmentHoldPort`, `WhitelistPort`, `NameEmbeddingPort`). Records stored in `TriageAgentState` **must** implement `java.io.Serializable` for LangGraph4j state cloning. |
+| `sanctions-name-matching` | **Zero Spring / JDBC / HTTP dependencies.** Shared name analysis used identically by the ETL and the screening engine: `ScriptAwareRomanizer`, `SpellingVariantFolder`, `PhoneticKeyEncoder`, `NameLexicon` (resource dictionaries under `name-matching/`), `NameAnalyzer`, `NameSearchKeys`, `TokenAlignmentScorer`, local `OnnxNameEmbeddingAdapter`. Any change to rules or dictionaries must bump `NameMatchingRuleset.VERSION`. |
 | `sanctions-persistence` | Flyway `V001`–`V011`, Spring `JdbcClient` (no JPA/Hibernate on audit tables), `EnvelopeCryptoService` + `LocalDevKeyManagementAdapter` (`@Profile("!cloud-kms")`), `RlsSessionBinder`. |
 | `sanctions-etl-indexer` & `sanctions-etl-job` | Streaming Jackson `MappingIterator` + embedded RocksDB (`AutoCloseable`), ICU4J transliteration, OpenSearch index lifecycle & atomic `_aliases` swap. Never load full FtM NDJSON files into heap. |
-| `sanctions-screening-engine` | Stage 0 local MaxMind MMDB IP geo + sanctioned territory blocker, Stage 1 OpenSearch recall (`size: 75`), Stage 2 `DeterministicScoringEngine`. |
+| `sanctions-screening-engine` | Stage 0 local MaxMind MMDB IP geo + sanctioned territory blocker, Stage 1 OpenSearch recall (`size: 75`), Stage 2 `DeterministicScoringEngine`. Name keys and name scoring come from `sanctions-name-matching`; do not re-implement normalization here. `DeterministicScoringEngine.normalizeNameForScoring` feeds persisted whitelist fingerprints and must not change. |
 | `sanctions-triage-agent` | LangGraph4j `StateGraph`, Java 25 `StructuredTaskScope` (10s deadline) parallel enrichment, LangChain4j Gemini `@AiService`, deterministic `CitationVerifier`, pure deterministic `PolicyGate`. |
 | `sanctions-connectors/*` | `connector-shopify` (Phase 1), `connector-shipping` (Phase 2), `connector-b2b-erp` (Phase 3: 50% Rule, IMO check-digit, PDFBox invoice extraction). |
 | `sanctions-api-app` | Spring Boot runtime (`spring.threads.virtual.enabled=true`), multi-tenant auth federation (per-tenant OIDC SSO + Home Realm Discovery, Shopify App Bridge JWT, self-signup, Magic Link, M2M API keys), `SKIP LOCKED` outbox worker, Merchant & Platform Admin REST APIs. |
@@ -63,7 +67,11 @@ Never break or bypass these invariants without explicit user sign-off:
    - `TIER_1_STRICT` sanctions (`RULE_01`), `HIGH` transshipment risk / sanctioned territories (`RULE_02`), and high-value orders (`RULE_03`) **always** escalate to `ESCALATED_L2` regardless of LLM output.
 4. **Recall & Alias Isolation:**
    - `weak_aliases` must remain `index: false` in OpenSearch and stripped from `get_sanction_entity` primary triage fields. Uncorroborated weak aliases are never allowed to trigger alerts.
-   - Physical OpenSearch index swaps (`sanctions_entities_live`) must abort if any of the 5 canary smoke queries fail.
+   - Derived name-search fields (`name_variants`, `name_keys`, `name_phonetic_keys`, `name_vectors`) are built from strong-name sources only (`EntityNormalizer.rawStrongNames`), never from `weakAlias`. They live outside `SanctionedEntityDocument`, are excluded from `content_hash` (so they never invalidate whitelist entries), and must not be returned by `get_sanction_entity`.
+   - Nickname, phonetic, semantic and fuzzy name channels apply to strong names only. A name score with no anchored distinctive word stays capped (`sanctions.matching.soft-only-cap`).
+   - Name evidence (`CandidateMatch.nameEvidence`) contains buyer-controlled tokens: never interpolate it into an LLM prompt without `UntrustedDataXmlSanitizer`.
+   - Screened names must never be sent to an external service for embedding; `NameEmbeddingPort` implementations run locally.
+   - Physical OpenSearch index swaps (`sanctions_entities_live`) must abort if any of the 8 canary smoke queries fail.
 5. **Multi-Tenant Security & Self-Signup Guardrails:**
    - Every tenant-scoped DB query must scope by `merchant_id` AND bind PostgreSQL RLS via `RlsSessionBinder` (`SET LOCAL app.current_merchant_id`).
    - Standalone self-signup (`POST /api/v1/auth/signup`) must enforce the **corporate domain-collision guard** against `tenant_verified_domains`: if `sso_enforced = true`, redirect to corporate OIDC SSO rather than creating a shadow tenant.

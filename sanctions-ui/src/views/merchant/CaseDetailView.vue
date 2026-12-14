@@ -14,7 +14,7 @@ import {
 } from 'lucide-vue-next';
 import { useCasesStore } from '@/stores/casesStore';
 import { useAuthStore } from '@/stores/authStore';
-import type { DispositionDecision } from '@/types/compliance';
+import type { DispositionDecision, NameMatchChannel } from '@/types/compliance';
 import StatusPill from '@/components/StatusPill.vue';
 import CitationPill from '@/components/CitationPill.vue';
 import ScoreBar from '@/components/ScoreBar.vue';
@@ -34,6 +34,20 @@ const submissionSuccess = ref<string | null>(null);
 
 const resolvedCaseId = computed(() => props.caseId || String(route.params.id || ''));
 const activeCase = computed(() => casesStore.activeCase);
+
+const NAME_CHANNEL_LABELS: Record<NameMatchChannel, string> = {
+  EXACT: 'Exact',
+  TRANSLITERATION: 'Spelling or transliteration variant',
+  NICKNAME: 'Nickname or cognate',
+  SEMANTIC: 'Same meaning',
+  PHONETIC: 'Sounds alike',
+  FUZZY: 'Close spelling',
+  INITIAL: 'Initial',
+};
+
+function nameChannelLabel(channel: NameMatchChannel): string {
+  return NAME_CHANNEL_LABELS[channel] ?? channel;
+}
 
 const trimmedRationaleLength = computed(() => rationale.value.trim().length);
 const isRationaleValid = computed(() => trimmedRationaleLength.value >= 10);
@@ -161,6 +175,36 @@ async function executeDecision(decision: DispositionDecision) {
         <ScoreBar label="Jaro-Winkler Similarity" :score="activeCase.scoring.jaroWinkler" weight="45%" />
         <ScoreBar label="Token Set Ratio (TSR)" :score="activeCase.scoring.tokenSetRatio" weight="35%" />
         <ScoreBar label="DoubleMetaphone Phonetic Overlap" :score="activeCase.scoring.phoneticOverlap" weight="20%" />
+
+        <template v-if="activeCase.scoring.nameEvidence.length">
+          <div class="divider"></div>
+          <div class="text-xs font-bold text-muted" style="text-transform: uppercase; margin-bottom: 4px">
+            Name Match Evidence (Name Score: {{ activeCase.scoring.nameSimilarity.toFixed(2) }})
+          </div>
+          <div class="text-xs text-muted" style="margin-bottom: 8px">
+            The name score is the higher of the weighted formula above and this word-by-word alignment.
+          </div>
+          <div class="stack-sm" data-testid="name-evidence">
+            <div
+              v-for="(ev, idx) in activeCase.scoring.nameEvidence"
+              :key="idx"
+              class="delta-row"
+              data-testid="name-evidence-row"
+            >
+              <div>
+                <div class="font-semibold text-sm mono">
+                  {{ ev.queryToken }}
+                  <span class="text-muted">{{ ev.channel === 'EXACT' ? '=' : '≈' }}</span>
+                  {{ ev.candidateToken }}
+                </div>
+                <div class="text-xs text-muted">
+                  {{ nameChannelLabel(ev.channel) }}<template v-if="ev.detail"> · {{ ev.detail }}</template>
+                </div>
+              </div>
+              <span class="pill pill-neutral mono">{{ ev.similarity.toFixed(2) }}</span>
+            </div>
+          </div>
+        </template>
 
         <div class="divider"></div>
         <div class="text-xs font-bold text-muted" style="text-transform: uppercase; margin-bottom: 8px">

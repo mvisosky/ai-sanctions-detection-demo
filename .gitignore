@@ -17,6 +17,9 @@ npm-debug.log*
 .rocksdb/
 data/
 *.mmdb
+
+# Embedding model files downloaded by scripts/fetch-embedding-model.sh
+models/
 .env
 .env.local
 

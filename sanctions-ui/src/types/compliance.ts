@@ -114,6 +114,24 @@ export interface ScoreAdjustment {
   reason: string;
 }
 
+export type NameMatchChannel =
+  | 'EXACT'
+  | 'TRANSLITERATION'
+  | 'NICKNAME'
+  | 'SEMANTIC'
+  | 'PHONETIC'
+  | 'FUZZY'
+  | 'INITIAL';
+
+/** One reason behind the name score: which part of the screened name matched which listed part, and how. */
+export interface NameMatchEvidence {
+  queryToken: string;
+  candidateToken: string;
+  channel: NameMatchChannel;
+  similarity: number;
+  detail: string;
+}
+
 export interface CitedEvidence {
   attribute: EvidenceAttribute;
   buyerValue: string;
@@ -204,6 +222,7 @@ export interface ComplianceCase {
     corroboratedWeakAlias: boolean;
     matchedAlias: string;
     adjustments: ScoreAdjustment[];
+    nameEvidence: NameMatchEvidence[];
   };
   triageRun: {
     runId: string;
@@ -275,6 +294,8 @@ export interface ManualScreeningResult {
     finalScore: number;
     matchedAlias: string;
     datasets: string[];
+    /** Short human-readable reasons for the name match, e.g. "billy ≈ william (nickname of william)". */
+    matchReasons: string[];
   }>;
 }
 

@@ -3,10 +3,18 @@ package com.sanctions.screening.scoring;
 import com.ibm.icu.text.Transliterator;
 import com.sanctions.domain.screening.CandidateMatch;
 import com.sanctions.domain.screening.EntitySchemaType;
+import com.sanctions.domain.screening.NameMatchChannel;
+import com.sanctions.domain.screening.NameMatchEvidence;
 import com.sanctions.domain.screening.SanctionedEntityDocument;
 import com.sanctions.domain.screening.ScoreAdjustment;
 import com.sanctions.domain.screening.ScreeningRequest;
+import com.sanctions.matching.NameKind;
+import com.sanctions.matching.NameMatcher;
+import com.sanctions.matching.NameMatcher.BestMatch;
+import com.sanctions.matching.score.AlignmentResult;
+import com.sanctions.matching.score.NameMatchingSettings;
 import com.sanctions.screening.geo.SanctionedTerritoryEvaluator;
+import com.sanctions.screening.recall.RecalledCandidate;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -22,6 +30,7 @@ import java.util.regex.Pattern;
 import org.apache.commons.codec.language.DoubleMetaphone;
 import org.apache.commons.text.similarity.JaroWinklerSimilarity;
 import org.apache.commons.text.similarity.LevenshteinDistance;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -88,9 +97,24 @@ public class DeterministicScoringEngine {
             Pattern.compile("\\bbv\\b")
     );
 
+    /** Aligned-name evidence below this score is noise and is not recorded. */
+    private static final double EVIDENCE_SCORE_FLOOR = 0.50;
+    /** How far below its cap an embedding match starts, at the cosine floor. */
+    private static final double EMBEDDING_SCORE_SPAN = 0.06;
+
     private final JaroWinklerSimilarity jaroWinkler = new JaroWinklerSimilarity();
     private final LevenshteinDistance levenshtein = LevenshteinDistance.getDefaultInstance();
     private final DoubleMetaphone doubleMetaphone = new DoubleMetaphone();
+    private final NameMatcher nameMatcher;
+
+    public DeterministicScoringEngine() {
+        this(new NameMatcher());
+    }
+
+    @Autowired
+    public DeterministicScoringEngine(NameMatcher nameMatcher) {
+        this.nameMatcher = Objects.requireNonNull(nameMatcher, "nameMatcher must not be null");
+    }
 
     public CandidateMatch score(ScreeningRequest request, SanctionedEntityDocument candidate) {
         return score(request, candidate, null);
@@ -101,11 +125,21 @@ public class DeterministicScoringEngine {
             SanctionedEntityDocument candidate,
             String resolvedIpCountryIso
     ) {
-        Objects.requireNonNull(request, "request must not be null");
         Objects.requireNonNull(candidate, "candidate must not be null");
+        return score(request, RecalledCandidate.of(candidate), resolvedIpCountryIso);
+    }
+
+    public CandidateMatch score(
+            ScreeningRequest request,
+            RecalledCandidate recalled,
+            String resolvedIpCountryIso
+    ) {
+        Objects.requireNonNull(request, "request must not be null");
+        Objects.requireNonNull(recalled, "recalled must not be null");
+        SanctionedEntityDocument candidate = recalled.entity();
 
         List<String> queryNames = extractNormalizedQueryNames(request, candidate.schemaType().isCorporate());
-        NameMatchResult strongMatch = evaluateBestStrongName(queryNames, candidate.strongNames());
+        NameScore strongMatch = resolveNameScore(request, recalled, queryNames);
 
         // 1. Hard Unique ID override -> deterministic 1.00
         Optional<String> hardIdMatch = findHardUniqueIdMatch(request.idNumbers(), candidate.idNumbers());
@@ -128,7 +162,8 @@ public class DeterministicScoringEngine {
                     true,
                     false,
                     matchedAlias,
-                    adjustments
+                    adjustments,
+                    strongMatch.evidence()
             );
         }
 
@@ -181,8 +216,111 @@ public class DeterministicScoringEngine {
                 false,
                 corroboratedWeakAlias,
                 matchedAlias,
-                adjustments
+                adjustments,
+                strongMatch.evidence()
         );
+    }
+
+    /**
+     * Resolves the name score {@code S_name} for a candidate as the best of:
+     * <ol>
+     *   <li>the orthographic composite {@code 0.45*JW + 0.35*TSR + 0.20*Phon} over strong names;</li>
+     *   <li>token alignment over strong names and their derived romanization variants, where token
+     *       pairs may match as spelling variants, nicknames, business synonyms or sound-alikes;</li>
+     *   <li>for organisations, the embedding similarity reported by Stage 1, capped and only above
+     *       a cosine floor.</li>
+     * </ol>
+     * Weak aliases take no part in any of the three.
+     */
+    private NameScore resolveNameScore(ScreeningRequest request, RecalledCandidate recalled, List<String> queryNames) {
+        SanctionedEntityDocument candidate = recalled.entity();
+        NameMatchResult orthographic = evaluateBestStrongName(queryNames, candidate.strongNames());
+
+        NameKind kind = NameKind.of(candidate.schemaType());
+        List<String> rawQueries = rawQueryNames(request);
+        List<String> listedNames = new ArrayList<>(candidate.strongNames().size() + recalled.nameVariants().size());
+        listedNames.addAll(candidate.strongNames());
+        listedNames.addAll(recalled.nameVariants());
+        BestMatch aligned = nameMatcher.bestMatch(rawQueries, listedNames, kind);
+
+        NameMatchResult components = orthographic;
+        double nameSimilarity = orthographic.compositeScore();
+        String matchedAlias = orthographic.matchedAlias();
+        if (aligned.score() > nameSimilarity) {
+            nameSimilarity = aligned.score();
+            matchedAlias = aligned.listedName();
+            // The component bars shown to analysts describe the alias that actually won.
+            components = evaluateBestStrongName(queryNames, List.of(aligned.listedName()));
+        }
+        List<NameMatchEvidence> evidence = new ArrayList<>();
+        if (aligned.score() >= EVIDENCE_SCORE_FLOOR) {
+            evidence.addAll(aligned.evidence());
+        }
+
+        SemanticSignal semantic = evaluateEmbeddingSignal(recalled, rawQueries, kind);
+        if (semantic != null) {
+            evidence.add(semantic.evidence());
+            if (semantic.score() > nameSimilarity) {
+                nameSimilarity = semantic.score();
+                matchedAlias = recalled.semanticMatchedName() != null ? recalled.semanticMatchedName() : matchedAlias;
+            }
+        }
+
+        return new NameScore(
+                nameSimilarity,
+                components.jaroWinkler(),
+                components.tokenSetRatio(),
+                components.phoneticDice(),
+                matchedAlias,
+                evidence);
+    }
+
+    /**
+     * Converts the Stage 1 embedding similarity into a capped name score. An embedding match with
+     * no anchored distinctive token stays under the soft-only cap, so it cannot alert on its own.
+     */
+    private SemanticSignal evaluateEmbeddingSignal(RecalledCandidate recalled, List<String> rawQueries, NameKind kind) {
+        NameMatchingSettings settings = nameMatcher.settings();
+        Double cosine = recalled.semanticSimilarity();
+        if (kind != NameKind.ORGANIZATION || !settings.semanticEnabled() || cosine == null
+                || cosine < settings.embeddingCosineFloor() || rawQueries.isEmpty()) {
+            return null;
+        }
+        boolean anchored = false;
+        String bestQuery = rawQueries.getFirst();
+        if (recalled.semanticMatchedName() != null) {
+            for (String rawQuery : rawQueries) {
+                AlignmentResult alignment = nameMatcher.score(rawQuery, recalled.semanticMatchedName(), kind);
+                if (alignment.anchored()) {
+                    anchored = true;
+                    bestQuery = rawQuery;
+                    break;
+                }
+            }
+        }
+        double cap = anchored ? settings.embeddingAnchoredCap() : settings.softOnlyCap();
+        double range = Math.max(1e-9, settings.embeddingCosineFull() - settings.embeddingCosineFloor());
+        double progress = clamp((cosine - settings.embeddingCosineFloor()) / range, 0.0, 1.0);
+        double score = cap - EMBEDDING_SCORE_SPAN * (1.0 - progress);
+        NameMatchEvidence evidence = new NameMatchEvidence(
+                bestQuery,
+                recalled.semanticMatchedName(),
+                NameMatchChannel.SEMANTIC,
+                Math.round(cosine * 1_000.0) / 1_000.0,
+                "embedding similarity (" + recalled.semanticModelId() + ")"
+                        + (anchored ? "" : ", no distinctive word in common"));
+        return new SemanticSignal(score, evidence);
+    }
+
+    private static List<String> rawQueryNames(ScreeningRequest request) {
+        Set<String> names = new LinkedHashSet<>();
+        if (request.partyName() != null && !request.partyName().isBlank()) {
+            names.add(request.partyName().trim());
+        }
+        if (request.companyName() != null && !request.companyName().isBlank()) {
+            names.add(request.companyName().trim());
+        }
+        return List.copyOf(names);
     }
 
     /**
@@ -610,6 +748,18 @@ public class DeterministicScoringEngine {
     private record DobMatchOutcome(double delta, boolean birthYearMatch) {}
 
     private record WeakAliasMatch(double jaroWinkler, String matchedAlias) {}
+
+    private record SemanticSignal(double score, NameMatchEvidence evidence) {}
+
+    /** The resolved name score with the orthographic components of the alias that produced it. */
+    private record NameScore(
+            double compositeScore,
+            double jaroWinkler,
+            double tokenSetRatio,
+            double phoneticDice,
+            String matchedAlias,
+            List<NameMatchEvidence> evidence
+    ) {}
 
     public record NameMatchResult(
             double compositeScore,

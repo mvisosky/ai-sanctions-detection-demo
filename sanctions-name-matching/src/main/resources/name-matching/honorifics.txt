@@ -1,0 +1,183 @@
+# Titles and honorifics that carry no identifying information.
+#
+# Format: one entry per line, optionally prefixed with "suffix:" for titles that follow a name.
+# A leading title is ignored only at the start of a person's name ("Sheikh Ahmed Yassin"), a suffix
+# title only at the end ("John Smith Jr"), and never when it is the only word of the name.
+# Words that are also common given names or surnames (Don, Prince, Khan, Amir, Hafiz, Major) are
+# deliberately absent: ignoring them would discard part of a real name.
+
+# English and general
+mr
+mrs
+ms
+miss
+mister
+mx
+dr
+doctor
+prof
+professor
+sir
+dame
+lord
+lady
+hon
+honorable
+honourable
+rev
+reverend
+father
+chief
+president
+minister
+senator
+judge
+justice
+ambassador
+comrade
+
+# Military and police ranks
+gen
+general
+lt
+lieutenant
+col
+colonel
+maj
+capt
+captain
+cmdr
+commander
+adm
+admiral
+sgt
+sergeant
+brig
+brigadier
+marshal
+cpl
+
+# Arabic, Persian, Turkic and South Asian
+sheikh
+shaikh
+shaykh
+sheik
+shaik
+cheikh
+sheykh
+sheikha
+shaykha
+sayyid
+sayed
+syed
+seyed
+seyyed
+sayid
+sidi
+hajji
+haji
+hadji
+hadj
+hajj
+alhaji
+alhaj
+elhadj
+hajia
+hajiya
+hajja
+hajjah
+mullah
+mulla
+molla
+maulana
+mawlana
+maulvi
+mawlawi
+moulvi
+maulavi
+mufti
+imam
+ayatollah
+ayatullah
+hojatoleslam
+allamah
+allama
+ustad
+ustadh
+ustaz
+qari
+sri
+shri
+shree
+smt
+shrimati
+kumari
+pandit
+swami
+
+# Malay and Indonesian
+dato
+datuk
+datin
+tun
+tuan
+puan
+encik
+bapak
+ibu
+raden
+
+# Spanish, Portuguese, Italian, French, German
+sra
+srta
+senor
+senora
+senorita
+lic
+licenciado
+ing
+ingeniero
+dott
+dottore
+dottoressa
+sig
+signor
+signora
+avv
+mme
+mlle
+monsieur
+madame
+mademoiselle
+maitre
+herr
+frau
+fraulein
+dipl
+
+# Russian
+gospodin
+gospozha
+tovarishch
+господин
+госпожа
+товарищ
+
+# Titles that follow a name
+suffix: jr
+suffix: sr
+suffix: junior
+suffix: senior
+suffix: ii
+suffix: iii
+suffix: iv
+suffix: esq
+suffix: phd
+suffix: md
+suffix: mba
+suffix: obe
+suffix: mbe
+suffix: kbe
+suffix: cbe
+suffix: qc
+suffix: kc

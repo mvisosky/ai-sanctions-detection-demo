@@ -11,6 +11,8 @@ import com.sanctions.etl.rocksdb.SideTableRecords.OwnershipEdgeRecord;
 import com.sanctions.etl.rocksdb.SideTableRecords.SanctionSideRecord;
 import com.sanctions.etl.source.FtMEntityRecord;
 import com.sanctions.etl.transform.EntityNormalizer;
+import com.sanctions.etl.transform.IndexableEntity;
+import com.sanctions.etl.transform.NameSearchFieldsBuilder;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -37,8 +39,9 @@ import org.slf4j.LoggerFactory;
  *       {@code cf_directorships}).</li>
  *   <li><b>Pass 2</b>: Re-streams NDJSON for primary target schemas ({@code Person}, {@code Company},
  *       {@code Organization}, {@code LegalEntity}, {@code Vessel}), performs prefix-keyed RocksDB joins,
- *       normalizes via {@link EntityNormalizer}, and emits {@link SanctionedEntityDocument} batches
- *       plus {@link OwnershipEdgeRecord} batches without loading the file into memory.</li>
+ *       normalizes via {@link EntityNormalizer}, derives search fields via
+ *       {@link NameSearchFieldsBuilder}, and emits {@link IndexableEntity} batches plus
+ *       {@link OwnershipEdgeRecord} batches without loading the file into memory.</li>
  * </ul>
  */
 public class FtMTwoPassIngestionPipeline {
@@ -60,6 +63,7 @@ public class FtMTwoPassIngestionPipeline {
 
     private final ObjectMapper objectMapper;
     private final EntityNormalizer normalizer;
+    private final NameSearchFieldsBuilder searchFieldsBuilder;
     private final int batchSize;
 
     public FtMTwoPassIngestionPipeline(ObjectMapper objectMapper, EntityNormalizer normalizer) {
@@ -67,8 +71,19 @@ public class FtMTwoPassIngestionPipeline {
     }
 
     public FtMTwoPassIngestionPipeline(ObjectMapper objectMapper, EntityNormalizer normalizer, int batchSize) {
+        this(objectMapper, normalizer, batchSize, new NameSearchFieldsBuilder());
+    }
+
+    public FtMTwoPassIngestionPipeline(
+            ObjectMapper objectMapper,
+            EntityNormalizer normalizer,
+            int batchSize,
+            NameSearchFieldsBuilder searchFieldsBuilder
+    ) {
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
         this.normalizer = Objects.requireNonNull(normalizer, "normalizer must not be null");
+        this.searchFieldsBuilder = Objects.requireNonNull(
+                searchFieldsBuilder, "searchFieldsBuilder must not be null");
         if (batchSize <= 0) {
             throw new IllegalArgumentException("batchSize must be positive");
         }
@@ -77,7 +92,7 @@ public class FtMTwoPassIngestionPipeline {
 
     public IngestionSummary execute(
             Path ftmNdjsonPath,
-            Consumer<List<SanctionedEntityDocument>> documentBatchConsumer,
+            Consumer<List<IndexableEntity>> documentBatchConsumer,
             Consumer<List<OwnershipEdgeRecord>> ownershipBatchConsumer
     ) throws IOException {
         Objects.requireNonNull(ftmNdjsonPath, "ftmNdjsonPath must not be null");
@@ -240,7 +255,7 @@ public class FtMTwoPassIngestionPipeline {
             Path ftmPath,
             ObjectReader reader,
             RocksDbSideTableStore store,
-            Consumer<List<SanctionedEntityDocument>> documentBatchConsumer,
+            Consumer<List<IndexableEntity>> documentBatchConsumer,
             Consumer<List<OwnershipEdgeRecord>> ownershipBatchConsumer
     ) throws IOException {
         Instant pass2Start = Instant.now();
@@ -249,7 +264,7 @@ public class FtMTwoPassIngestionPipeline {
         long nextDocProgressLog = PASS2_DOC_PROGRESS_INTERVAL;
         long emittedOwnerships = 0;
         Map<String, String> contentHashes = new HashMap<>();
-        List<SanctionedEntityDocument> docBatch = new ArrayList<>(batchSize);
+        List<IndexableEntity> docBatch = new ArrayList<>(batchSize);
 
         try (BufferedReader br = Files.newBufferedReader(ftmPath, StandardCharsets.UTF_8);
              MappingIterator<FtMEntityRecord> it = reader.readValues(br)) {
@@ -271,7 +286,9 @@ public class FtMTwoPassIngestionPipeline {
                     continue;
                 }
 
-                docBatch.add(doc);
+                // Derived search fields come from the raw record's strong-name sources only and stay
+                // outside content_hash, which the normalizer computed above.
+                docBatch.add(new IndexableEntity(doc, searchFieldsBuilder.build(rec, doc)));
                 contentHashes.put(doc.canonicalId(), doc.contentHash());
                 emittedDocs++;
 

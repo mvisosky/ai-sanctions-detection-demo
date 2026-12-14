@@ -1,0 +1,58 @@
+# Business-descriptor concepts used by the SEMANTIC matching channel for organisation names.
+#
+# Format:  CONCEPT | term, term, ...
+#
+# All terms on a line mean the same kind of business, in any language. Two organisation-name words
+# that share a concept are treated as equivalent descriptors ("Pharma" = "Drugs" = "Farmaceutica"),
+# and descriptors weigh half as much as the distinctive words of a name. Native-script terms are
+# romanized on load exactly as names are, so they match names from native-script list entries.
+# Multi-word terms are allowed. English plurals need not be listed; lookups also try the stem.
+
+PHARMA | pharma, pharmaceutical, pharmaceutics, pharmacy, drug, medicine, farma, farmaceutica, farmaceutico, farmaceutici, farmaceuticos, farmacia, pharmazeutische, pharmazie, pharmaceutique, ilac, фарма, фармацевтика, фармацевтическая, фармацевтический, أدوية, دوائية, 制药, 医药, 药业
+MEDICAL | medical, medica, medico, medicale, medizin, healthcare, health, saglik, медицинский, медицинская, طبية, 医疗
+BANK | bank, banking, banco, banca, banque, banka, bankasi, banc, банк, بنك, مصرف, 银行
+TRADING | trading, trade, trader, commerce, commercial, comercio, comercial, commerciale, handel, handels, ticaret, торговля, торговый, торговая, تجارة, التجارية, للتجارة, 贸易, 商贸
+SHIPPING | shipping, maritime, marine, navigation, shipmanagement, naviera, maritima, navegacion, schiffahrt, reederei, denizcilik, судоходная, судоходство, морской, морская, الملاحة, للملاحة, 航运, 海运
+LOGISTICS | logistics, logistic, logistica, logistik, logistique, lojistik, freight, forwarding, cargo, transport, transportation, transporte, tasimacilik, nakliyat, логистика, транспорт, транспортная, لوجستية, 物流, 运输
+OIL | oil, petroleum, petrol, petro, petroleo, petrole, erdol, neft, нефть, нефтяная, нефтяной, نفط, النفط, بترول, 石油
+GAS | gas, gaz, lng, газ, газовая, غاز, 天然气
+ENERGY | energy, energia, energie, energetika, enerji, power, electric, electricity, elektrik, энергия, энерго, энергетика, طاقة, 能源
+MINING | mining, mine, mineria, minera, mineral, bergbau, madencilik, горная, горнодобывающая, рудник, تعدين, 矿业
+METALS | steel, metal, metallurgical, metallurgy, iron, acero, stahl, celik, сталь, металл, металлург, металлургический, حديد, صلب, 钢铁, 金属
+CONSTRUCTION | construction, building, builder, contracting, contractor, construccion, constructora, bau, insaat, строительная, строительство, строй, مقاولات, بناء, 建设, 建筑
+ENGINEERING | engineering, engineer, ingenieria, ingenierie, muhendislik, инжиниринг, инженерная, هندسة, الهندسية, 工程
+INVESTMENT | investment, invest, inversiones, investissement, investimenti, yatirim, инвест, инвестиционная, инвестиции, استثمار, للاستثمار, 投资
+HOLDING | holding, холдинг, القابضة, 控股
+GROUP | group, grupo, groupe, gruppe, gruppo, grup, grubu, groep, группа, مجموعة, 集团
+INTERNATIONAL | international, internacional, internationale, internazionale, uluslararasi, intl, global, worldwide, world, overseas, международная, международный, الدولية, 国际
+COMPANY | co, company, enterprise, empresa, entreprise, firm, firma, establishment, предприятие, фирма, مؤسسة, 企业
+INDUSTRY | industry, industrial, industria, industrie, sanayi, промышленность, промышленная, индустрия, صناعات, الصناعية, 工业, 实业
+TECHNOLOGY | technology, tech, tecnologia, technologie, teknoloji, технологии, технология, تكنولوجيا, تقنية, 科技, 技术
+ELECTRONICS | electronics, electronic, electronica, elektronik, электроника, إلكترونيات, 电子
+TELECOM | telecom, telecommunications, telecommunication, telekom, telecomunicaciones, communications, телеком, связь, اتصالات, 电信, 通信
+AVIATION | aviation, airline, airways, air, aerospace, aero, aviacion, aerolineas, havacilik, авиа, авиакомпания, авиалинии, طيران, 航空
+CHEMICAL | chemical, chemistry, petrochemical, quimica, chimie, chemie, kimya, химия, химическая, химический, нефтехим, كيماويات, 化工, 化学
+DEFENSE | defense, defence, military, arms, armaments, weapons, defensa, verteidigung, savunma, оборона, оборонная, دفاع, 国防
+INSURANCE | insurance, assurance, reinsurance, seguros, versicherung, sigorta, страхование, страховая, تأمين, 保险
+FINANCE | finance, financial, capital, credit, finanzas, financiera, finanz, finans, kredit, финанс, финансовая, финансы, кредит, مالية, 金融, 财务
+EXCHANGE | exchange, sarafi, обмен, صرافة
+IMPORT_EXPORT | import, export, importadora, exportadora, ithalat, ihracat, импорт, экспорт, استيراد, تصدير, 进出口
+SERVICES | service, servicios, servizi, dienstleistungen, hizmetleri, услуги, сервис, خدمات, 服务
+DEVELOPMENT | development, desarrollo, developpement, entwicklung, gelistirme, развитие, девелопмент, تنمية, 发展, 开发
+FOUNDATION | foundation, fund, charity, charitable, relief, association, society, organization, organisation, fundacion, fondation, stiftung, vakfi, asociacion, фонд, ассоциация, организация, جمعية, منظمة, 基金会, 协会
+RESEARCH | research, institute, scientific, science, center, centre, laboratory, lab, instituto, institut, centro, институт, научно, центр, معهد, مركز, 研究院, 研究所, 中心
+MANUFACTURING | manufacturing, manufacture, manufacturer, factory, plant, works, production, fabrica, usine, fabrik, fabrika, produccion, завод, фабрика, производство, مصنع, 制造
+AGRICULTURE | agriculture, agricultural, agro, farm, food, agricola, alimentos, tarim, gida, сельское, агро, продукты, пищевая, زراعة, أغذية, 农业, 食品
+REAL_ESTATE | realty, estate, property, inmobiliaria, immobilier, immobilien, emlak, недвижимость, عقارات, 地产, 房地产
+TEXTILE | textile, textil, tekstil, текстиль, نسيج, 纺织
+AUTOMOTIVE | automotive, motor, auto, otomotiv, автомобильная, авто, سيارات, 汽车
+SECURITY | security, seguridad, securite, sicherheit, guvenlik, безопасность, охрана, أمن, 安保, 安全
+CONSULTING | consulting, consultant, consultancy, advisory, advisor, consultoria, conseil, beratung, danismanlik, консалтинг, استشارات, 咨询
+MEDIA | media, news, press, broadcasting, television, radio, publishing, медиа, إعلام, 传媒
+GENERAL | general, generale, genel
+SUPPLY | supply, supplier, suministros, tedarik, снабжение, поставка, توريدات, 供应
+EQUIPMENT | equipment, machinery, machine, equipos, maquinaria, makina, оборудование, машиностроение, معدات, 设备, 机械
+RESOURCES | resources, recursos, ресурсы, موارد, 资源
+SOLUTIONS | solution, system, soluciones, sistemas, sistem, системы, решения, أنظمة, 系统
+NATIONAL | national, nacional, nationale, milli, state, public, национальная, национальный, государственная, государственный, الوطنية, 国家
+BROTHERS | brothers, bros, sons, hermanos, freres, gebruder, kardesler, братья, إخوان, 兄弟

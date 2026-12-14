@@ -1,6 +1,8 @@
 package com.sanctions.etl.opensearch;
 
 import com.sanctions.domain.screening.SanctionedEntityDocument;
+import com.sanctions.etl.transform.IndexableEntity;
+import com.sanctions.matching.NameMatchingRuleset;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -29,10 +31,11 @@ import org.slf4j.LoggerFactory;
  * <ol>
  *   <li>Create physical index {@code sanctions_entities_<dataset_version_id>} with
  *       {@code refresh_interval: -1} and {@code replicas: 0}.</li>
- *   <li>Bulk index {@link SanctionedEntityDocument} records in 2,000-doc batches.</li>
+ *   <li>Bulk index {@link IndexableEntity} records ({@link SanctionedEntityDocument} plus derived
+ *       name-search fields) in 2,000-doc batches.</li>
  *   <li>Restore {@code refresh_interval: 1s}, configure replicas, refresh, and
  *       {@code _forcemerge?max_num_segments=1}.</li>
- *   <li>Execute 5 deterministic canary smoke queries (aborting before alias swap if any fail).</li>
+ *   <li>Execute the deterministic canary smoke queries (aborting before alias swap if any fail).</li>
  *   <li>Atomically swap {@code sanctions_entities_live} alias via {@code _aliases}.</li>
  *   <li>Expose {@link DeltaWhitelistInvalidator} to invalidate whitelists only for changed canonical IDs.</li>
  * </ol>
@@ -92,7 +95,7 @@ public class OpenSearchIndexLifecycleService {
     /**
      * Bulk indexes documents in chunks of {@value #BULK_BATCH_SIZE}.
      */
-    public long bulkIndexDocuments(String physicalIndexName, List<SanctionedEntityDocument> documents)
+    public long bulkIndexDocuments(String physicalIndexName, List<IndexableEntity> documents)
             throws IOException {
         Objects.requireNonNull(physicalIndexName, "physicalIndexName must not be null");
         if (documents == null || documents.isEmpty()) {
@@ -101,14 +104,14 @@ public class OpenSearchIndexLifecycleService {
         long indexed = 0L;
         for (int offset = 0; offset < documents.size(); offset += BULK_BATCH_SIZE) {
             int end = Math.min(offset + BULK_BATCH_SIZE, documents.size());
-            List<SanctionedEntityDocument> slice = documents.subList(offset, end);
+            List<IndexableEntity> slice = documents.subList(offset, end);
 
             BulkRequest.Builder br = new BulkRequest.Builder();
-            for (SanctionedEntityDocument doc : slice) {
+            for (IndexableEntity entity : slice) {
                 br.operations(op -> op.index(idx -> idx
                         .index(physicalIndexName)
-                        .id(doc.entityId())
-                        .document(doc)
+                        .id(entity.document().entityId())
+                        .document(entity)
                 ));
             }
 
@@ -170,9 +173,13 @@ public class OpenSearchIndexLifecycleService {
 
         List<CanaryQueryOutcome> outcomes = new ArrayList<>(suite.size());
         for (CanaryQuery canary : suite) {
+            // Canaries only need the hit count. Not fetching _source keeps them independent of the
+            // document shape, which now carries derived fields beyond SanctionedEntityDocument.
             SearchRequest searchRequest = SearchRequest.of(s -> s
                     .index(physicalIndexName)
                     .size(10)
+                    .source(src -> src.fetch(false))
+                    .trackTotalHits(t -> t.enabled(true))
                     .query(canary.query())
             );
             SearchResponse<SanctionedEntityDocument> response = openSearchClient.search(
@@ -233,8 +240,10 @@ public class OpenSearchIndexLifecycleService {
     }
 
     /**
-     * Default 5 deterministic smoke queries verifying active sanctions presence, exact/ICU name lookup,
-     * phonetic matching, n-gram recall, and strict non-indexing of {@code weak_aliases}.
+     * Default deterministic smoke queries. The first five verify active sanctions presence, exact/ICU
+     * name lookup, phonetic matching, n-gram recall and metadata; the last three verify that the
+     * derived name-matching fields are populated and were all built by the current ruleset, so a
+     * half-migrated index can never go live.
      */
     public static List<CanaryQuery> defaultCanarySuite() {
         return List.of(
@@ -289,6 +298,38 @@ public class OpenSearchIndexLifecycleService {
                         )),
                         1L,
                         Long.MAX_VALUE
+                ),
+                new CanaryQuery(
+                        "CANARY-6-NAME-KEYS-POPULATED",
+                        "Active sanctioned entities carry derived name_keys for variant, nickname and concept recall",
+                        Query.of(q -> q.bool(b -> b
+                                .filter(f -> f.term(t -> t.field("active_sanction").value(FieldValue.of(true))))
+                                .must(m -> m.exists(e -> e.field("name_keys")))
+                        )),
+                        1L,
+                        Long.MAX_VALUE
+                ),
+                new CanaryQuery(
+                        "CANARY-7-PHONETIC-KEYS-POPULATED",
+                        "Active sanctioned entities carry derived name_phonetic_keys for sound-alike recall",
+                        Query.of(q -> q.bool(b -> b
+                                .filter(f -> f.term(t -> t.field("active_sanction").value(FieldValue.of(true))))
+                                .must(m -> m.exists(e -> e.field("name_phonetic_keys")))
+                        )),
+                        1L,
+                        Long.MAX_VALUE
+                ),
+                new CanaryQuery(
+                        "CANARY-8-NAME-RULESET-CURRENT",
+                        "No document was indexed with a name-matching ruleset other than "
+                                + NameMatchingRuleset.VERSION,
+                        Query.of(q -> q.bool(b -> b
+                                .mustNot(m -> m.term(t -> t
+                                        .field("name_ruleset")
+                                        .value(FieldValue.of(NameMatchingRuleset.VERSION))))
+                        )),
+                        0L,
+                        0L
                 )
         );
     }
@@ -346,6 +387,13 @@ public class OpenSearchIndexLifecycleService {
                         "CANARY-5-WEAK-ALIAS-ISOLATED",
                         "Verify weak_aliases do not pollute strong_names recall for " + knownWeakAlias,
                         Query.of(q -> q.term(t -> t.field("strong_names.keyword").value(FieldValue.of(knownWeakAlias)))),
+                        0L,
+                        0L
+                ),
+                new CanaryQuery(
+                        "CANARY-6-WEAK-ALIAS-NOT-DERIVED",
+                        "Verify weak_aliases never feed derived name_variants for " + knownWeakAlias,
+                        Query.of(q -> q.matchPhrase(mp -> mp.field("name_variants").query(knownWeakAlias))),
                         0L,
                         0L
                 )

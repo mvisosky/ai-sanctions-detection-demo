@@ -3,15 +3,16 @@ package com.sanctions.screening;
 import com.sanctions.domain.compliance.MerchantPolicyConfig;
 import com.sanctions.domain.compliance.WhitelistEntry;
 import com.sanctions.domain.screening.CandidateMatch;
-import com.sanctions.domain.screening.SanctionedEntityDocument;
 import com.sanctions.domain.screening.ScreeningRequest;
 import com.sanctions.domain.screening.ScreeningResult;
 import com.sanctions.domain.screening.ScreeningStatus;
 import com.sanctions.domain.screening.TransshipmentRiskLevel;
 import com.sanctions.domain.spi.WhitelistPort;
+import com.sanctions.matching.NameMatchingRuleset;
 import com.sanctions.screening.geo.SanctionedTerritoryEvaluator;
 import com.sanctions.screening.geo.SanctionedTerritoryEvaluator.TerritoryEvaluation;
 import com.sanctions.screening.recall.CandidateRecallPort;
+import com.sanctions.screening.recall.RecalledCandidate;
 import com.sanctions.screening.scoring.DeterministicScoringEngine;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -104,7 +105,7 @@ public class TwoStageScreeningService {
 
         // Stage 1: High-recall OpenSearch lookup
         long stage1StartNs = System.nanoTime();
-        List<SanctionedEntityDocument> recalled = recallPort.recallCandidates(request);
+        List<RecalledCandidate> recalled = recallPort.recallWithSignals(request);
         long stage1LatencyMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - stage1StartNs);
 
         // Stage 2: Deterministic scoring & ranking
@@ -114,7 +115,7 @@ public class TwoStageScreeningService {
                 : null;
 
         List<CandidateMatch> scoredCandidates = recalled.stream()
-                .map(entity -> scoringEngine.score(request, entity, resolvedIpCountry))
+                .map(candidate -> scoringEngine.score(request, candidate, resolvedIpCountry))
                 .sorted(Comparator.comparingDouble(CandidateMatch::finalScore).reversed())
                 .toList();
 
@@ -155,7 +156,8 @@ public class TwoStageScreeningService {
                 transshipmentRisk,
                 stage1LatencyMs,
                 stage2LatencyMs,
-                Instant.now()
+                Instant.now(),
+                NameMatchingRuleset.VERSION
         );
     }
 

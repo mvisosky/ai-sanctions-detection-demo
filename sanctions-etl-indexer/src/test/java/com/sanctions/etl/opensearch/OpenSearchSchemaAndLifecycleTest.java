@@ -11,8 +11,13 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sanctions.domain.screening.EntitySchemaType;
+import com.sanctions.domain.screening.ProgramTier;
 import com.sanctions.domain.screening.SanctionedEntityDocument;
 import com.sanctions.etl.opensearch.DeltaWhitelistInvalidator.InvalidationResult;
+import com.sanctions.etl.transform.IndexableEntity;
+import com.sanctions.etl.transform.NameSearchFields;
+import com.sanctions.matching.NameMatchingRuleset;
 import com.sanctions.etl.opensearch.OpenSearchIndexLifecycleService.CanaryQuery;
 import com.sanctions.etl.opensearch.OpenSearchIndexLifecycleService.CanaryVerificationException;
 import java.util.List;
@@ -62,12 +67,97 @@ class OpenSearchSchemaAndLifecycleTest {
                 .isEqualTo("name_phonetic_analyzer");
         assertThat(strongNames.path("fields").path("ngram").path("analyzer").asText())
                 .isEqualTo("name_ngram_analyzer");
-        assertThat(strongNames.path("fields").path("ngram").path("search_analyzer").asText())
-                .isEqualTo("name_exact_analyzer");
+        // The n-gram field is searched with its own n-gram analyzer; a whole-word search analyzer
+        // would only ever match 3-4 letter words and give no typo tolerance.
+        assertThat(strongNames.path("fields").path("ngram").has("search_analyzer")).isFalse();
         assertThat(strongNames.path("fields").path("keyword").path("type").asText()).isEqualTo("keyword");
 
         JsonNode weakAliases = mappings.path("properties").path("weak_aliases");
         assertThat(weakAliases.path("index").asBoolean()).isFalse();
+    }
+
+    @Test
+    void schemaDeclaresDerivedNameSearchFieldsUnderStrictMapping() throws Exception {
+        OpenSearchIndexSchemaFactory factory = new OpenSearchIndexSchemaFactory(objectMapper);
+        JsonNode root = objectMapper.readTree(factory.buildIndexSchemaJson(1));
+
+        assertThat(root.path("settings").path("index").path("knn").asBoolean()).isTrue();
+
+        JsonNode mappings = root.path("mappings");
+        assertThat(mappings.path("dynamic").asText()).isEqualTo("strict");
+        assertThat(mappings.path("_meta").path("name_matching_ruleset").asText())
+                .isEqualTo(NameMatchingRuleset.VERSION);
+
+        JsonNode properties = mappings.path("properties");
+        assertThat(properties.path("name_variants").path("type").asText()).isEqualTo("text");
+        assertThat(properties.path("name_variants").path("analyzer").asText()).isEqualTo("name_exact_analyzer");
+        assertThat(properties.path("name_keys").path("type").asText()).isEqualTo("keyword");
+        assertThat(properties.path("name_phonetic_keys").path("type").asText()).isEqualTo("keyword");
+        assertThat(properties.path("name_ruleset").path("type").asText()).isEqualTo("keyword");
+
+        JsonNode vectors = properties.path("name_vectors");
+        assertThat(vectors.path("type").asText()).isEqualTo("nested");
+        assertThat(vectors.path("properties").path("name").path("index").asBoolean()).isFalse();
+        JsonNode vector = vectors.path("properties").path("vector");
+        assertThat(vector.path("type").asText()).isEqualTo("knn_vector");
+        assertThat(vector.path("dimension").asInt()).isEqualTo(384);
+        assertThat(vector.path("method").path("engine").asText()).isEqualTo("lucene");
+        assertThat(vector.path("method").path("space_type").asText()).isEqualTo("cosinesimil");
+
+        JsonNode customDimension = objectMapper.readTree(
+                new OpenSearchIndexSchemaFactory(objectMapper, 768).buildIndexSchemaJson(1));
+        assertThat(customDimension.path("mappings").path("properties").path("name_vectors")
+                .path("properties").path("vector").path("dimension").asInt()).isEqualTo(768);
+    }
+
+    @Test
+    void indexableEntitySerializesAsOneFlatDocumentMatchingTheStrictMapping() throws Exception {
+        SanctionedEntityDocument document = new SanctionedEntityDocument(
+                "os-1", "os-1", "hash", EntitySchemaType.COMPANY, ProgramTier.TIER_2_STANDARD, true,
+                List.of("Eagle Drugs Co."), List.of("Eagle"), List.of(), List.of("RU"),
+                List.of(), List.of(), List.of(), List.of("RUSSIA-EO14024"));
+        NameSearchFields search = new NameSearchFields(
+                List.of("Igl Dragz"), List.of("s:eagle", "c:PHARMA"), List.of("dm:AKL"),
+                NameMatchingRuleset.VERSION,
+                List.of(new NameSearchFields.NameVector("Eagle Drugs Co.", new float[] {0.6f, 0.8f})));
+
+        JsonNode json = objectMapper.readTree(objectMapper.writeValueAsString(new IndexableEntity(document, search)));
+
+        JsonNode schemaProperties = objectMapper.readTree(
+                new OpenSearchIndexSchemaFactory(objectMapper).buildIndexSchemaJson(1))
+                .path("mappings").path("properties");
+        json.fieldNames().forEachRemaining(field ->
+                assertThat(schemaProperties.has(field)).as("field %s is mapped", field).isTrue());
+
+        assertThat(json.path("entity_id").asText()).isEqualTo("os-1");
+        assertThat(json.path("strong_names").get(0).asText()).isEqualTo("Eagle Drugs Co.");
+        assertThat(json.path("name_keys").get(1).asText()).isEqualTo("c:PHARMA");
+        assertThat(json.path("name_vectors").get(0).path("vector").size()).isEqualTo(2);
+
+        // With no embedding model the vector field is left out rather than written empty.
+        JsonNode withoutVectors = objectMapper.readTree(objectMapper.writeValueAsString(new IndexableEntity(
+                document, new NameSearchFields(List.of(), List.of(), List.of(), NameMatchingRuleset.VERSION, List.of()))));
+        assertThat(withoutVectors.has("name_vectors")).isFalse();
+    }
+
+    @Test
+    void defaultCanarySuiteKeepsTheOriginalFiveAndAddsNameMatchingChecks() {
+        List<CanaryQuery> suite = OpenSearchIndexLifecycleService.defaultCanarySuite();
+
+        assertThat(suite).extracting(CanaryQuery::id).containsExactly(
+                "CANARY-1-ACTIVE-CORPUS",
+                "CANARY-2-EXACT-NAME",
+                "CANARY-3-PHONETIC-FIELD",
+                "CANARY-4-NGRAM-MULTI-MATCH",
+                "CANARY-5-PROGRAM-TIER-POPULATED",
+                "CANARY-6-NAME-KEYS-POPULATED",
+                "CANARY-7-PHONETIC-KEYS-POPULATED",
+                "CANARY-8-NAME-RULESET-CURRENT");
+
+        // A stale ruleset on any document must fail: the canary tolerates zero such documents.
+        CanaryQuery ruleset = suite.getLast();
+        assertThat(ruleset.minExpectedHits()).isZero();
+        assertThat(ruleset.maxExpectedHits()).isZero();
     }
 
     @Test

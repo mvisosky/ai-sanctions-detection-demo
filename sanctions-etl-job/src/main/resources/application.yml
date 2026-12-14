@@ -25,3 +25,11 @@ sanctions:
     replicas: ${SANCTIONS_ETL_REPLICAS:0}
     persistence:
       enabled: ${SANCTIONS_ETL_PERSISTENCE_ENABLED:true}
+  matching:
+    semantic:
+      embedding:
+        # Optional local ONNX model; when set, organisation-name vectors are written to the index.
+        # Empty disables it. The API must be configured with the same model file.
+        model-path: ${SANCTIONS_MATCHING_SEMANTIC_EMBEDDING_MODEL_PATH:}
+        tokenizer-path: ${SANCTIONS_MATCHING_SEMANTIC_EMBEDDING_TOKENIZER_PATH:}
+        model-id: ${SANCTIONS_MATCHING_SEMANTIC_EMBEDDING_MODEL_ID:}

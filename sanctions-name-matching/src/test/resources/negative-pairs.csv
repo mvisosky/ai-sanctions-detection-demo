@@ -1,0 +1,42 @@
+# Name pairs that must NOT match. Columns: kind | screened name | listed name | maximum aligned score
+# Each row guards against one way a fuzzy channel could over-reach.
+
+# A nickname on the first name must not outweigh a different family name.
+PERSON | Bill Smith | William Jones | 0.60
+PERSON | Sasha Volkov | Aleksandr Petrovich Ivanov | 0.60
+PERSON | Pepe Lopez | Jose Martinez | 0.60
+
+# A sound-alike first name must not outweigh a different family name.
+PERSON | Heyzeus Garcia | Jesus Hernandez | 0.60
+PERSON | Jesus Garcia | Jesse Garza | 0.75
+
+# Same first name, different family name.
+PERSON | Sergey Ivanov | Sergey Petrov | 0.60
+PERSON | Mohammed Ali | Mohammed Hassan | 0.60
+PERSON | Vladimir Putin | Vladimir Potanin | 0.75
+PERSON | Abdul Rahman | Abdul Rashid | 0.60
+
+# Shared family name and middle name, different given name.
+PERSON | Kim Jong Il | Kim Jong Un | 0.60
+
+# Short names that differ only in a vowel are different names.
+PERSON | Tom Baker | Tim Baker | 0.60
+PERSON | Dan Brown | Don Brown | 0.60
+
+# A title or particle alone is never a match.
+PERSON | Dr. Smith | Dr. Jones | 0.30
+PERSON | Sheikh Hamad | Sheikh Khalifa | 0.30
+PERSON | Juan de la Cruz | Pedro de la Vega | 0.30
+
+# Synonymous business words must not match without the distinctive name.
+ORGANIZATION | Eagle Pharma | Falcon Drugs | 0.30
+ORGANIZATION | Star Shipping | Sun Maritime | 0.30
+ORGANIZATION | Bank of China | Bank of India | 0.40
+
+# Same distinctive name, different business.
+ORGANIZATION | Eagle Pharma | Eagle Construction | 0.60
+ORGANIZATION | Volga Bank | Volga Shipping | 0.60
+
+# A shared legal form is never a match.
+ORGANIZATION | Alpha LLC | Omega LLC | 0.30
+ORGANIZATION | Sunrise Trading GmbH | Moonlight Holding GmbH | 0.30

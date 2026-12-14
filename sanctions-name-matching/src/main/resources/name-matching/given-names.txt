@@ -1,0 +1,631 @@
+# Name-variant classes used by the NICKNAME and TRANSLITERATION matching channels.
+#
+# Format:  class | TYPE | variant, variant, ...
+#
+#   class    canonical spelling; it is itself a member of the class
+#   TYPE     TRANSLIT  same name under another romanization or spelling   (token similarity 0.96)
+#            NICKNAME  hypocorism or diminutive of the class name          (0.92, persons only)
+#            COGNATE   the same name in another language                   (0.86, persons only)
+#
+# A class may have several lines, one per TYPE. A variant may appear in several classes.
+# Entries are case- and diacritic-insensitive; native-script entries are romanized on load.
+# Keep each equivalence reviewable: add a variant only if a human analyst would accept it.
+
+# ---------------------------------------------------------------- English given names
+william | NICKNAME | will, bill, billy, willy, willie, billie, liam, wim
+william | COGNATE | guillermo, wilhelm, guillaume, guglielmo, vilhelm, willem, uilyam, vilyam
+robert | NICKNAME | rob, bob, bobby, robbie, robby, bobbie, bert
+robert | COGNATE | roberto, rupert, robrecht
+richard | NICKNAME | rick, dick, rich, richie, ricky, ritchie
+richard | COGNATE | ricardo, riccardo, rikard, ryszard
+james | NICKNAME | jim, jimmy, jamie, jimmie
+james | COGNATE | jaime, giacomo, seamus, hamish
+john | NICKNAME | jack, johnny, johnnie, jock
+john | TRANSLIT | jon
+john | COGNATE | juan, jean, giovanni, johann, johannes, jan, ivan, ioan, ion, joao, hans, sean, ian, ioannis, yiannis, giannis, janos, jovan, hovhannes, johan
+joseph | NICKNAME | joe, joey
+joseph | COGNATE | jose, giuseppe, josef, jozef, iosif, yosef, osip
+michael | NICKNAME | mike, mikey, mick, micky, mickey
+michael | TRANSLIT | micheal
+michael | COGNATE | miguel, michel, michele, mikhail, mikael, mihail, michal, mihai, mikel, miklos, mykhailo, mykhaylo, michail, michiel, mijail
+thomas | NICKNAME | tom, tommy, thom
+thomas | COGNATE | tomas, tommaso, tomasz, foma, toma
+charles | NICKNAME | charlie, chuck, chas, charley, chaz
+charles | COGNATE | carlos, carlo, karl, carl, karel, karol
+christopher | NICKNAME | chris, kit, topher, kris
+christopher | COGNATE | cristobal, christophe, cristoforo, krzysztof, christoph, kristof
+daniel | NICKNAME | dan, danny, dani
+daniel | COGNATE | daniil, danylo, daniele, danilo, danyal
+david | NICKNAME | dave, davy, davey
+david | COGNATE | davide, dawid, davit, dawud, daud, davud
+edward | NICKNAME | ed, eddie, eddy, ted, teddy, ned
+edward | COGNATE | eduardo, edouard, eduard, edoardo, duarte
+theodore | NICKNAME | ted, teddy, theo
+theodore | COGNATE | fyodor, fedor, teodor, teodoro, theodoros, tudor
+anthony | NICKNAME | tony, ant
+anthony | TRANSLIT | antony
+anthony | COGNATE | antonio, anton, antoine, antonius, antoni, antal
+andrew | NICKNAME | andy, drew
+andrew | COGNATE | andrey, andrei, andre, andres, andreas, andrea, andrzej, andriy, anders, andras, ondrej, andrij
+alexander | NICKNAME | alex, alec, sandy, xander, lex, sasha, sascha, sanya, shura, sashka, alik
+alexander | TRANSLIT | aleksandr, alexandr, aleksander, aleksandar
+alexander | COGNATE | alejandro, alessandro, alexandre, oleksandr, iskander, iskandar, sandor, alexandros, alexandru
+benjamin | NICKNAME | ben, benny, benji
+benjamin | COGNATE | binyamin, beniamino, veniamin
+nicholas | NICKNAME | nick, nicky, nico, niko
+nicholas | TRANSLIT | nicolas, nickolas
+nicholas | COGNATE | nikolay, nikolai, nikola, niccolo, nikolaos, mykola, klaus, claus, nils, niels, mikolaj
+matthew | NICKNAME | matt, matty
+matthew | COGNATE | mateo, matteo, matthias, mathias, matvey, matvei, mateusz, matthieu, mathieu
+samuel | NICKNAME | sam, sammy
+samuel | COGNATE | samuil, shmuel, samuele
+timothy | NICKNAME | tim, timmy
+timothy | COGNATE | timofey, timofei, timoteo, timothee
+stephen | NICKNAME | steve, stevie
+stephen | TRANSLIT | steven, stephan
+stephen | COGNATE | stefan, stepan, esteban, stefano, etienne, istvan, stefanos, szczepan
+patrick | NICKNAME | pat, paddy, patty
+patrick | COGNATE | patricio, patrizio, patrice, patryk
+peter | NICKNAME | pete, piet
+peter | COGNATE | pedro, pierre, pietro, piotr, pyotr, petr, peder, petar, petro, petros, pieter, butrus, boutros
+philip | NICKNAME | phil, pip
+philip | TRANSLIT | phillip
+philip | COGNATE | felipe, philippe, filippo, filip, philipp
+paul | COGNATE | pavel, pablo, paolo, pawel, pavlo, paulo, pal, pol, paulus, boulos
+ronald | NICKNAME | ron, ronnie
+raymond | NICKNAME | ray
+raymond | COGNATE | ramon, raimondo, raimund
+lawrence | NICKNAME | larry, lawrie, laurie
+lawrence | TRANSLIT | laurence
+lawrence | COGNATE | lorenzo, laurent, lorenz, lavrentiy, lavrenty
+leonard | NICKNAME | leo, len, lenny
+leonard | COGNATE | leonardo, leonhard
+kenneth | NICKNAME | ken, kenny
+gregory | NICKNAME | greg, gregg
+gregory | COGNATE | gregorio, grigory, grigori, grigoriy, gregor, grzegorz, grigor, hryhoriy, gergely
+gerald | NICKNAME | gerry, jerry
+jeffrey | NICKNAME | jeff, geoff
+jeffrey | TRANSLIT | geoffrey, jeffery
+jonathan | NICKNAME | jon, jonny
+jonathan | TRANSLIT | johnathan, jonathon
+joshua | NICKNAME | josh
+joshua | COGNATE | yehoshua, josue, giosue
+jacob | NICKNAME | jake, kuba
+jacob | TRANSLIT | jakob
+jacob | COGNATE | yakov, yaakov, jacobo, jakub, iakov, yakub, yaqub, yacoub, jacques
+henry | NICKNAME | harry, hank, hal
+henry | COGNATE | enrique, heinrich, henri, enrico, hendrik, henrik, genrikh
+harold | NICKNAME | harry, hal
+frederick | NICKNAME | fred, freddy, freddie
+frederick | TRANSLIT | frederic, fredrick
+frederick | COGNATE | friedrich, federico, fryderyk, frederik, fredrik
+francis | NICKNAME | frank, frankie, fran
+francis | COGNATE | francisco, francesco, francois, franz, frantisek, ferenc
+donald | NICKNAME | don, donny, donnie
+douglas | NICKNAME | doug, dougie
+dennis | NICKNAME | denny
+dennis | TRANSLIT | denis, denys
+albert | NICKNAME | bert, bertie
+albert | COGNATE | alberto, albrecht
+alfred | NICKNAME | alf, alfie, fred
+alfred | COGNATE | alfredo
+arthur | NICKNAME | art, artie
+arthur | COGNATE | arturo, artur, artour
+walter | NICKNAME | walt, wally
+walter | COGNATE | walther, gualtiero, valter
+vincent | NICKNAME | vince, vinny, vin
+vincent | COGNATE | vincenzo, vicente, vincente, wincenty
+victor | NICKNAME | vic, vitya
+victor | TRANSLIT | viktor, wiktor
+victor | COGNATE | vittorio
+nathaniel | NICKNAME | nat, nate, nathan
+zachary | NICKNAME | zach, zack, zak
+zachary | COGNATE | zakaria, zacharias, zachariah, zakhar
+abraham | NICKNAME | abe
+abraham | COGNATE | ibrahim, avraham, abram, ebrahim
+george | NICKNAME | georgie
+george | COGNATE | jorge, georg, georges, giorgio, georgi, georgy, georgiy, giorgi, gheorghe, jerzy, jiri, jorgen, jurgen, juergen, yorgos, georgios, gevorg
+louis | NICKNAME | lou, louie
+louis | TRANSLIT | lewis
+louis | COGNATE | luis, luigi, ludwig, lodewijk, ludovic, lajos, luiz
+mark | TRANSLIT | marc
+mark | COGNATE | marco, marcos, marek, markus, marcus, marko
+martin | NICKNAME | marty
+martin | COGNATE | martino, marten, maarten, marcin, martyn
+simon | COGNATE | shimon, simone, szymon, semyon, semen, simeon
+elizabeth | NICKNAME | liz, beth, betty, lizzie, eliza, betsy, libby, lisa, liza, bess
+elizabeth | TRANSLIT | elisabeth
+elizabeth | COGNATE | isabel, isabella, elisabetta, elisaveta, yelizaveta, elizaveta, elzbieta, erzsebet, isabelle
+margaret | NICKNAME | maggie, meg, peggy, marge, margie, greta, madge
+margaret | COGNATE | margarita, marguerite, margherita, margarete, malgorzata
+katherine | NICKNAME | kate, kathy, katie, kat, cathy, kay, kitty, katy
+katherine | TRANSLIT | catherine, kathryn, katharine, cathryn
+katherine | COGNATE | yekaterina, ekaterina, katarina, katerina, caterina, catalina, katarzyna, kateryna, katalin, catarina
+jennifer | NICKNAME | jen, jenny, jenn
+jessica | NICKNAME | jess, jessie
+patricia | NICKNAME | pat, patty, trish, tricia, patsy
+barbara | NICKNAME | barb, barbie, babs
+barbara | COGNATE | varvara, barbora
+susan | NICKNAME | sue, susie, suzy, suzie
+susan | COGNATE | suzanne, susanne, susana, zuzana
+deborah | NICKNAME | deb, debbie, debby
+deborah | TRANSLIT | debra, devorah
+dorothy | NICKNAME | dot, dottie, dolly
+rebecca | NICKNAME | becky, becca
+rebecca | TRANSLIT | rebekah
+victoria | NICKNAME | vicky, vicki, vickie, tori, vika
+victoria | TRANSLIT | viktoria, viktoriya, wiktoria, viktoriia
+christine | NICKNAME | chris, chrissy, tina
+christine | TRANSLIT | christina, kristine, kristina, cristina
+alexandra | NICKNAME | alex, sandra, sasha, lexi, alexa, sandy
+alexandra | TRANSLIT | aleksandra, alexandria
+alexandra | COGNATE | alejandra, alessandra, oleksandra
+samantha | NICKNAME | sam, sammy
+amanda | NICKNAME | mandy
+kimberly | NICKNAME | kim, kimmy
+pamela | NICKNAME | pam
+cynthia | NICKNAME | cindy
+maria | NICKNAME | mari, masha, manya, marusya, maruja
+maria | TRANSLIT | mariya, mariia, marija
+maria | COGNATE | mary, marie, maryam, mariam, miriam
+mary | NICKNAME | molly, polly, mae, mamie
+teresa | NICKNAME | tere, terry, tessa, tess
+teresa | TRANSLIT | theresa
+teresa | COGNATE | therese, terezia
+
+# ---------------------------------------------------------------- Spanish / Portuguese / Italian / German / French
+jose | NICKNAME | pepe, pepito, chepe, ze, zeca
+francisco | NICKNAME | paco, pancho, paquito, curro, kiko, cisco, fran, chico
+manuel | NICKNAME | manolo, manny, manu
+manuel | COGNATE | emmanuel, emanuele, manoel
+guillermo | NICKNAME | memo, guille
+jesus | NICKNAME | chuy, chucho, chus
+ignacio | NICKNAME | nacho, iggy
+enrique | NICKNAME | quique, kike
+eduardo | NICKNAME | edu, lalo
+roberto | NICKNAME | beto
+alberto | NICKNAME | beto, berto
+alejandro | NICKNAME | alex, ale, jandro, alejo
+antonio | NICKNAME | tono, tony, toni, tonino, nino, toninho
+luis | NICKNAME | lucho, luisito
+carlos | NICKNAME | carlitos, charly
+juan | NICKNAME | juancho, juanito
+miguel | NICKNAME | migue
+rafael | NICKNAME | rafa, rafi
+rafael | TRANSLIT | raphael
+fernando | NICKNAME | fer, nando, fernan
+fernando | COGNATE | ferdinand, hernando, fernand
+javier | NICKNAME | javi
+javier | TRANSLIT | xavier
+santiago | NICKNAME | santi, chago
+ricardo | NICKNAME | ricky, cardo
+gonzalo | NICKNAME | gonza, chalo
+gustavo | NICKNAME | gus, tavo
+gustavo | COGNATE | gustav, gustave
+gregorio | NICKNAME | goyo
+jorge | NICKNAME | coque
+dolores | NICKNAME | lola, loli, lolita
+guadalupe | NICKNAME | lupe, lupita
+concepcion | NICKNAME | concha, conchita
+mercedes | NICKNAME | meche, merche
+rosario | NICKNAME | charo, chayo
+isabel | NICKNAME | isa, chabela, bela
+josefa | NICKNAME | pepa, pepita, chepa
+francisca | NICKNAME | paca, paquita, pancha, fran, kika
+giuseppe | NICKNAME | beppe, peppe, pino, peppino
+giovanni | NICKNAME | gianni, vanni, nanni, gian
+francesco | NICKNAME | franco, checco, cecco, ciccio
+salvatore | NICKNAME | salvo, toto, turi, sal
+domenico | NICKNAME | mimmo, mimi, dom, menico
+domenico | COGNATE | dominic, domingo, dominik, dominique
+vincenzo | NICKNAME | enzo, cenzo
+alessandro | NICKNAME | sandro, ale, alex
+johannes | NICKNAME | hans, hannes
+heinrich | NICKNAME | heinz, heiner
+friedrich | NICKNAME | fritz, fred
+wilhelm | NICKNAME | willi, willy, wim
+josef | NICKNAME | sepp, jupp, pepi
+ulrich | NICKNAME | uli, ulli
+hendrik | NICKNAME | henk, hein
+cornelis | NICKNAME | kees, cor
+stanislaw | NICKNAME | stas, staszek
+wojciech | NICKNAME | wojtek
+katarzyna | NICKNAME | kasia
+malgorzata | NICKNAME | gosia, malgosia
+
+# ---------------------------------------------------------------- Russian / Ukrainian / Belarusian
+aleksey | NICKNAME | alyosha, alesha, lyosha, lyokha, lesha
+aleksey | TRANSLIT | alexei, alexey, aleksei, alexej, aleksej
+aleksey | COGNATE | oleksiy, oleksii, alexis
+anatoly | NICKNAME | tolya, tolik
+anatoly | TRANSLIT | anatoli, anatoliy, anatolij, anatolii
+anatoly | COGNATE | anatole
+andrey | NICKNAME | andryusha, andryukha
+andrey | TRANSLIT | andrei, andrej
+andrey | COGNATE | andriy, andrii
+boris | NICKNAME | borya
+dmitry | NICKNAME | dima, mitya, dimka
+dmitry | TRANSLIT | dmitri, dmitriy, dmitrij, dimitri, dimitry
+dmitry | COGNATE | dmytro, dzmitry, dimitrios, dimitar
+yevgeny | NICKNAME | zhenya, zheka, genya
+yevgeny | TRANSLIT | evgeny, evgeni, evgeniy, yevgeni, yevgeniy, evgenij, jewgeni
+yevgeny | COGNATE | yevhen, evhen, yauhen, eugene, eugen, eugenio
+fyodor | NICKNAME | fedya
+fyodor | TRANSLIT | fedor, feodor, fiodor
+fyodor | COGNATE | fedir, teodor
+gennady | NICKNAME | gena
+gennady | TRANSLIT | gennadiy, gennadi, genadi
+gennady | COGNATE | hennadiy
+grigory | NICKNAME | grisha
+grigory | TRANSLIT | grigori, grigoriy, grigorij
+grigory | COGNATE | hryhoriy
+igor | COGNATE | ihor
+ivan | NICKNAME | vanya, vanka
+ivan | TRANSLIT | iwan
+konstantin | NICKNAME | kostya, kostik, kosta
+konstantin | TRANSLIT | constantin
+konstantin | COGNATE | constantine, kostyantyn, kostiantyn, konstantinos
+leonid | NICKNAME | lyonya, lenya
+maksim | NICKNAME | max, maks
+maksim | TRANSLIT | maxim
+maksim | COGNATE | maxime, maksym
+mikhail | NICKNAME | misha, mishka
+mikhail | TRANSLIT | mihail, michail, mikhael, mikail
+mikhail | COGNATE | mykhailo, mykhaylo
+nikolay | NICKNAME | kolya, kolyan
+nikolay | TRANSLIT | nikolai, nikolaj, nicolai
+nikolay | COGNATE | mykola, mikalai, nikola
+oleg | COGNATE | oleh
+pavel | NICKNAME | pasha, pavlik
+pavel | COGNATE | pawel, pavlo
+pyotr | NICKNAME | petya
+pyotr | TRANSLIT | petr, piotr, pjotr
+pyotr | COGNATE | petro
+roman | NICKNAME | roma
+sergey | NICKNAME | seryozha, serega, seryoga, serezha
+sergey | TRANSLIT | sergei, sergej, serguei
+sergey | COGNATE | sergiy, serhiy, serhii, sergio, serge, sergiu
+stanislav | NICKNAME | stas, slava
+stanislav | COGNATE | stanislaw, stanislau
+svyatoslav | NICKNAME | slava
+svyatoslav | TRANSLIT | sviatoslav, svjatoslav
+vyacheslav | NICKNAME | slava, slavik
+vyacheslav | TRANSLIT | viacheslav, vjaceslav, wjatscheslaw, viatcheslav, vyatcheslav
+vladislav | NICKNAME | vlad, vladik, slava
+vladislav | TRANSLIT | wladislaw
+vladislav | COGNATE | uladzislau, wladyslaw
+vladimir | NICKNAME | vova, volodya, vovka, vovan, volodia
+vladimir | TRANSLIT | wladimir, vladimer
+vladimir | COGNATE | volodymyr, uladzimir, wolodymyr
+vasily | NICKNAME | vasya
+vasily | TRANSLIT | vasili, vasiliy, vassily, vassili, wassili
+vasily | COGNATE | vasyl, basil, vasil, vasile, vasilios
+vitaly | NICKNAME | vitalik, vitya
+vitaly | TRANSLIT | vitali, vitaliy, vitalij, vitalii
+yury | NICKNAME | yura
+yury | TRANSLIT | yuri, yuriy, iouri, juri, jurij, iurii, yurii
+yegor | TRANSLIT | egor, jegor
+yegor | COGNATE | yehor
+yaroslav | NICKNAME | yarik, slava
+yaroslav | TRANSLIT | jaroslav, iaroslav
+anna | NICKNAME | anya, anyuta, annie, anka, nyura
+anna | TRANSLIT | ana, ann
+anna | COGNATE | anne, hanna, hannah
+anastasia | NICKNAME | nastya, nastia, stasya, asya, nastasya
+anastasia | TRANSLIT | anastasiya, anastasiia, anastasija, anastassia
+yekaterina | NICKNAME | katya, katia, katyusha, katja
+yekaterina | TRANSLIT | ekaterina, jekaterina
+yekaterina | COGNATE | kateryna, katerina
+yelena | NICKNAME | lena, alyona, alena
+yelena | TRANSLIT | elena, jelena
+yelena | COGNATE | helena, helen, olena
+natalya | NICKNAME | natasha, nata, tasha
+natalya | TRANSLIT | natalia, nataliya, natalija, natallia
+natalya | COGNATE | natalie, nathalie
+olga | NICKNAME | olya, olenka
+olga | COGNATE | olha, helga
+svetlana | NICKNAME | sveta, lana
+svetlana | TRANSLIT | swetlana
+svetlana | COGNATE | svitlana, sviatlana
+tatyana | NICKNAME | tanya, tania, tanja
+tatyana | TRANSLIT | tatiana, tatjana
+tatyana | COGNATE | tatsiana, tetiana, tetyana
+yulia | NICKNAME | yulya
+yulia | TRANSLIT | yuliya, iuliia, julija, yuliia, juliya
+yulia | COGNATE | julia, julie
+lyudmila | NICKNAME | lyuda, mila, lyusya, luda
+lyudmila | TRANSLIT | ludmila, liudmila, ljudmila, ludmilla
+lyudmila | COGNATE | lyudmyla
+nadezhda | NICKNAME | nadya, nadia
+nadezhda | TRANSLIT | nadejda, nadezda
+nadezhda | COGNATE | nadiya
+galina | NICKNAME | galya, gala
+galina | COGNATE | halyna, halina
+irina | NICKNAME | ira, irisha
+irina | COGNATE | iryna, irene, irena
+oksana | TRANSLIT | oxana
+oksana | COGNATE | aksana
+ksenia | NICKNAME | ksyusha, ksusha
+ksenia | TRANSLIT | kseniya, xenia, ksenija, kseniia
+valentina | NICKNAME | valya, tina
+valery | NICKNAME | valera
+valery | TRANSLIT | valeri, valeriy, valerij, valerii
+lyubov | NICKNAME | lyuba, luba
+lyubov | TRANSLIT | liubov, ljubov
+darya | NICKNAME | dasha
+darya | TRANSLIT | daria, dariya, darja
+sofia | NICKNAME | sonya, sonia, sonja
+sofia | TRANSLIT | sofiya, sophia, sofya, sofija
+sofia | COGNATE | zofia, sophie
+
+# ---------------------------------------------------------------- Arabic / Persian / Turkic romanization variants
+mohammed | TRANSLIT | muhammad, mohamed, mohammad, muhammed, mohamad, muhamed, muhamad, mohd, mohamet, mukhammad, mukhamed
+mohammed | COGNATE | mehmet, mehmed, mamadou, mohand, muhamet, magomed, magomet, muhammet, muhammadu
+ahmed | TRANSLIT | ahmad, achmed, ahmat, akhmed, akhmad, akhmat, ahamed
+ahmed | COGNATE | ahmet, ahmadu
+mahmoud | TRANSLIT | mahmud, mahmood, mehmood, makhmud, mahamoud, mamoud
+mahmoud | COGNATE | mahmut
+mustafa | TRANSLIT | mustapha, moustafa, mostafa, moustapha, mustafe, mostapha, mustaffa
+hussein | TRANSLIT | husayn, hussain, husain, hossein, hosein, husein, hossain, houssein, husseyn, huseyn
+hussein | COGNATE | huseyin, gusein, guseyn, hocine
+hassan | TRANSLIT | hasan, hacen, hassen
+hassan | COGNATE | gasan
+ali | TRANSLIT | aly, alee
+omar | TRANSLIT | umar, oumar, umer
+omar | COGNATE | omer
+osama | TRANSLIT | usama, oussama, ousama, usamah, osamah
+othman | TRANSLIT | uthman, usman, othmane, usmon, osmane
+othman | COGNATE | osman, ousmane
+abdullah | TRANSLIT | abdallah, abdulla, abdollah, abdellah, abdullahi, abdula, abdalla, abdullo, abdulloh
+abdullah | COGNATE | abdoulaye
+ibrahim | TRANSLIT | ebrahim, ibraheem, brahim, ibrahem, ibrohim
+ibrahim | COGNATE | abraham, avraham, abram, ibragim, ibrahima
+ismail | TRANSLIT | ismael, ismaeel, esmail, ismayil, ismoil, esmaeil, smail
+ismail | COGNATE | ishmael, ismaila
+yusuf | TRANSLIT | youssef, yousef, yousuf, yusef, yusif, yussuf, jusuf, yousif, youssouf, yusup
+yusuf | COGNATE | yosef
+yahya | TRANSLIT | yehia, yahia, yehya, yahiya, yahye
+khalid | TRANSLIT | khaled, halid, khaleed, kaled, chalid, haled
+khalid | COGNATE | halit
+khalil | TRANSLIT | khaleel, kalil
+khalil | COGNATE | halil
+said | TRANSLIT | saeed, saeid, saied, sayeed
+said | COGNATE | sait
+salim | TRANSLIT | saleem, salem
+salim | COGNATE | selim
+salman | TRANSLIT | sulman, salmane
+salman | COGNATE | selman
+sulaiman | TRANSLIT | suleiman, sulayman, soliman, sulaimon, sleiman, soleiman, soleyman, sulejman
+sulaiman | COGNATE | suleyman, solomon, slimane
+tariq | TRANSLIT | tarek, tarik, tareq, tarique
+walid | TRANSLIT | waleed, oualid, welid
+jamal | TRANSLIT | gamal, djamal, jamaal, dzhamal, djamel, jamel
+jamal | COGNATE | cemal
+jamil | TRANSLIT | gamil, jameel, djamil
+jamil | COGNATE | cemil
+karim | TRANSLIT | kareem, karem, karym
+karim | COGNATE | kerim
+rashid | TRANSLIT | rasheed, rachid, raschid, reshid, rashed, rached
+rashid | COGNATE | resid
+rahman | TRANSLIT | rehman, rahmane, rakhman, rachman
+rahim | TRANSLIT | raheem, rehim, rakhim
+aziz | TRANSLIT | azeez, azis
+hamid | TRANSLIT | hameed, hamed, khamid
+hamid | COGNATE | hamit
+hamza | TRANSLIT | hamzah, hamzeh, khamza
+haidar | TRANSLIT | haider, hayder, heydar, haydar, heidar, hyder
+jafar | TRANSLIT | jaafar, jaffar, djafar, dzhafar
+jafar | COGNATE | cafer
+kamal | TRANSLIT | kamaal, kamel
+kamal | COGNATE | kemal
+latif | TRANSLIT | lateef, letif
+majid | TRANSLIT | majeed, mejid, madjid, magid, majed
+majid | COGNATE | mecit
+mansour | TRANSLIT | mansur, mansoor, mensur
+mubarak | TRANSLIT | moubarak, mobarak, mubarek
+munir | TRANSLIT | mounir, muneer, monir
+nasser | TRANSLIT | nasir, naser, nassir, nacer, nasar
+nabil | TRANSLIT | nabeel, nebil
+nur | TRANSLIT | noor, nour, nuur
+qasim | TRANSLIT | kasim, qassim, qasem, kassem, kacem, qassem, kasem, ghasem, kassim, gasim, kasym
+qadir | TRANSLIT | qader, kader, quadir, kadyr, ghader
+qadir | COGNATE | kadir
+rafiq | TRANSLIT | rafik, rafeeq, rafic, rafique
+sadiq | TRANSLIT | sadik, sadeq, sadegh, sadek
+saddam | TRANSLIT | sadam
+sami | TRANSLIT | samy, samee
+samir | TRANSLIT | sameer, samer, semir
+shafiq | TRANSLIT | shafik, shafeeq, chafik
+sharif | TRANSLIT | shareef, sherif, cherif, charif, sharef
+sharif | COGNATE | serif
+tahir | TRANSLIT | taher, tahar
+yasin | TRANSLIT | yaseen, yassin, yassine, jasin, yasine, yacine
+yasir | TRANSLIT | yasser, yaser, yassir, jasir, yacer
+zaid | TRANSLIT | zayd, zayed, zeid, zaed, zied
+zakaria | TRANSLIT | zakariya, zakariyya, zacharia, zakarya, zekaria
+zakaria | COGNATE | zachariah, zekeriya
+dawud | TRANSLIT | daud, daoud, dawood, daood, dawod
+dawud | COGNATE | davud, davut, david
+fatima | TRANSLIT | fatimah, fatime, fatema
+fatima | COGNATE | fatma, fatemeh, fatoumata, fadime
+aisha | TRANSLIT | aysha, ayesha, aicha, aishah, aischa, aiesha, ayisha
+aisha | COGNATE | ayse
+khadija | TRANSLIT | khadijah, khadidja, kadija, khadeeja, hadija
+khadija | COGNATE | hatice
+maryam | TRANSLIT | mariam, maryem, mariyam, marjam, meriem
+maryam | COGNATE | meryem, miriam
+zainab | TRANSLIT | zaynab, zeinab, zeynab, zenab, zineb, zainap
+zainab | COGNATE | zeynep
+layla | TRANSLIT | leila, laila, leyla, lejla
+amina | TRANSLIT | aminah, ameena
+amina | COGNATE | emine, aminata
+bashar | TRANSLIT | bachar, bashshar
+assad | TRANSLIT | asad, assed
+gaddafi | TRANSLIT | qaddafi, kadhafi, gadhafi, qadhafi, kaddafi, gadafi, khadafy, qathafi, kadafi, khaddafi, gheddafi
+reza | TRANSLIT | rida, ridha, reda, raza
+reza | COGNATE | riza
+gholam | TRANSLIT | ghulam, golam, gulam
+mehdi | TRANSLIT | mahdi, mehdy, mahdy
+mojtaba | TRANSLIT | mujtaba
+morteza | TRANSLIT | murtaza, murtada, mortaza, murtadha
+ruhollah | TRANSLIT | ruhullah, rouhollah, rohullah
+khamenei | TRANSLIT | khamenehi, khameini
+soleimani | TRANSLIT | suleimani, sulaimani, soleymani, solaimani
+akbar | TRANSLIT | akber
+akbar | COGNATE | ekber
+javad | TRANSLIT | jawad, djavad, dzhavad
+javad | COGNATE | cevat
+mohsen | TRANSLIT | muhsin, mohsin, muhsen
+parviz | TRANSLIT | parvez, pervez, perviz, parwiz
+abu | TRANSLIT | abou, abo
+qaeda | TRANSLIT | qaida, qaidah, kaida
+hezbollah | TRANSLIT | hizbollah, hizballah, hizbullah, hezballah, hizbulla
+taliban | TRANSLIT | taleban, talibaan
+houthi | TRANSLIT | huthi, hothi
+shabaab | TRANSLIT | shabab, shebab
+
+# ---------------------------------------------------------------- Arabic-script spellings
+# ICU romanizes Arabic script without short vowels (محمد becomes "mhmd"). Listing the native spelling
+# here lets a Latin-script name match a list entry that only carries the Arabic original.
+mohammed | TRANSLIT | محمد
+ahmed | TRANSLIT | أحمد, احمد
+mahmoud | TRANSLIT | محمود
+mustafa | TRANSLIT | مصطفى
+hussein | TRANSLIT | حسين
+hassan | TRANSLIT | حسن
+ali | TRANSLIT | علي
+omar | TRANSLIT | عمر
+osama | TRANSLIT | أسامة, اسامة
+othman | TRANSLIT | عثمان
+abdullah | TRANSLIT | عبدالله
+ibrahim | TRANSLIT | إبراهيم, ابراهيم
+ismail | TRANSLIT | إسماعيل, اسماعيل
+yusuf | TRANSLIT | يوسف
+yahya | TRANSLIT | يحيى
+khalid | TRANSLIT | خالد
+khalil | TRANSLIT | خليل
+said | TRANSLIT | سعيد
+salim | TRANSLIT | سليم, سالم
+salman | TRANSLIT | سلمان
+sulaiman | TRANSLIT | سليمان
+tariq | TRANSLIT | طارق
+walid | TRANSLIT | وليد
+jamal | TRANSLIT | جمال
+jamil | TRANSLIT | جميل
+karim | TRANSLIT | كريم
+rashid | TRANSLIT | رشيد, راشد
+rahman | TRANSLIT | رحمن, الرحمن
+rahim | TRANSLIT | رحيم
+aziz | TRANSLIT | عزيز
+hamid | TRANSLIT | حميد, حامد
+hamza | TRANSLIT | حمزة
+haidar | TRANSLIT | حيدر
+jafar | TRANSLIT | جعفر
+kamal | TRANSLIT | كمال
+majid | TRANSLIT | مجيد, ماجد
+mansour | TRANSLIT | منصور
+nasser | TRANSLIT | ناصر
+nabil | TRANSLIT | نبيل
+nur | TRANSLIT | نور
+qasim | TRANSLIT | قاسم
+qadir | TRANSLIT | قادر
+saddam | TRANSLIT | صدام
+samir | TRANSLIT | سمير
+sharif | TRANSLIT | شريف
+yasin | TRANSLIT | ياسين
+yasir | TRANSLIT | ياسر
+zaid | TRANSLIT | زيد
+dawud | TRANSLIT | داود
+fatima | TRANSLIT | فاطمة
+aisha | TRANSLIT | عائشة
+khadija | TRANSLIT | خديجة
+maryam | TRANSLIT | مريم
+zainab | TRANSLIT | زينب
+layla | TRANSLIT | ليلى
+bashar | TRANSLIT | بشار
+assad | TRANSLIT | أسد, الأسد
+reza | TRANSLIT | رضا
+mehdi | TRANSLIT | مهدي
+
+# ---------------------------------------------------------------- South Asian
+singh | TRANSLIT | sing, sinh
+kumar | TRANSLIT | kumaar, coomar
+sharma | TRANSLIT | sarma, sharmah
+chaudhry | TRANSLIT | chaudhary, choudhury, chowdhury, chaudhuri, chaudry, choudhary, chowdhary, choudhry, chowdry
+iqbal | TRANSLIT | ikbal, eqbal
+lakshmi | TRANSLIT | laxmi, lakshmy
+
+# ---------------------------------------------------------------- Chinese (pinyin / Wade-Giles / Cantonese)
+zhang | TRANSLIT | chang, jang
+zhang | COGNATE | cheung
+wang | COGNATE | wong
+li | TRANSLIT | lee, ly
+liu | TRANSLIT | liou, lieu
+liu | COGNATE | lau
+chen | TRANSLIT | chern
+chen | COGNATE | chan
+zhao | TRANSLIT | chao, jao
+zhao | COGNATE | chiu
+zhou | TRANSLIT | chou, jou
+zhou | COGNATE | chow
+wu | TRANSLIT | woo
+xu | TRANSLIT | hsu, shu
+huang | TRANSLIT | hwang
+yang | COGNATE | yeung
+lin | COGNATE | lam, lim
+zhu | TRANSLIT | chu, jhu, choo
+guo | TRANSLIT | kuo, gwo
+guo | COGNATE | kwok
+zheng | TRANSLIT | cheng, jeng
+liang | COGNATE | leung, leong
+xie | TRANSLIT | hsieh, shie
+xie | COGNATE | tse
+song | TRANSLIT | sung, soong
+deng | TRANSLIT | teng
+cao | TRANSLIT | tsao
+zeng | TRANSLIT | tseng
+zeng | COGNATE | tsang
+xiao | TRANSLIT | hsiao, shiao
+xiao | COGNATE | siu
+tian | TRANSLIT | tien
+dong | TRANSLIT | tung
+yuan | COGNATE | yuen
+jiang | TRANSLIT | chiang, kiang
+cai | TRANSLIT | tsai, tsay
+cai | COGNATE | choi, choy, chua
+jia | TRANSLIT | chia
+ding | TRANSLIT | ting
+xue | TRANSLIT | hsueh
+ye | TRANSLIT | yeh
+ye | COGNATE | yip
+yan | TRANSLIT | yen
+qian | TRANSLIT | chien
+guan | TRANSLIT | kuan
+guan | COGNATE | kwan
+qin | TRANSLIT | chin
+xi | TRANSLIT | hsi
+jin | TRANSLIT | chin
+
+# ---------------------------------------------------------------- Korean (Revised Romanization / McCune-Reischauer / customary)
+kim | TRANSLIT | gim, ghim, kym
+yi | TRANSLIT | rhee, ri, lee, yee, rhie
+park | TRANSLIT | pak, bak, bark
+choi | TRANSLIT | choe, chwe, choy
+jung | TRANSLIT | jeong, chung, joung, jong, cheong, chong
+kang | TRANSLIT | gang
+cho | TRANSLIT | jo, joe
+yoon | TRANSLIT | yun, youn
+lim | TRANSLIT | im, rim, yim
+seo | TRANSLIT | suh, so
+shin | TRANSLIT | sin
+kwon | TRANSLIT | gwon, kweon
+ahn | TRANSLIT | an
+yoo | TRANSLIT | yu, ryu, ryoo
+jeon | TRANSLIT | jun, chun, cheon
+ko | TRANSLIT | go, koh, goh
+moon | TRANSLIT | mun
+bae | TRANSLIT | pae
+baek | TRANSLIT | paek, baik, paik
+noh | TRANSLIT | roh, ro
+un | TRANSLIT | eun
+il | TRANSLIT | il
